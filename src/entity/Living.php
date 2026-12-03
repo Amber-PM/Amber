@@ -611,6 +611,12 @@ abstract class Living extends Entity{
 				if($e !== null){
 					$deltaX = $this->location->x - $e->location->x;
 					$deltaZ = $this->location->z - $e->location->z;
+					if($deltaX ** 2 + $deltaZ ** 2 < 0.0001){
+						//both on the same spot, like after a teleport, push where the attacker looks
+						$facing = $e->getDirectionPlane();
+						$deltaX = $facing->x;
+						$deltaZ = $facing->y;
+					}
 					$this->knockBack($deltaX, $deltaZ, $source->getKnockBack(), $source->getVerticalKnockBackLimit());
 				}
 			}

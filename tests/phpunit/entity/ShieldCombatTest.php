@@ -159,6 +159,17 @@ class ShieldCombatTest extends TestCase{
 		self::assertGreaterThan(0.0, $attacker->getMotion()->z);
 	}
 
+	public function testMeleeAtSameCoordinatesKnocksBackWhereTheAttackerLooks() : void{
+		$defender = $this->createHuman(180.0, Vector3::zero());
+		$attacker = $this->createHuman(0.0, Vector3::zero());
+
+		$defender->attack($this->createDamageByEntityEvent($attacker, $defender, 6.0));
+
+		self::assertGreaterThan(0.0, $defender->getMotion()->z);
+		self::assertGreaterThan(0.0, $defender->getMotion()->y);
+		self::assertEqualsWithDelta(0.0, $defender->getMotion()->x, 0.000001);
+	}
+
 	public function testShieldChangedInsideDamageCallbackIsNotDamaged() : void{
 		$defender = $this->createHuman(0.0, Vector3::zero(), true);
 		$defender->getOffHandInventory()->setItem(0, VanillaItems::SHIELD());
