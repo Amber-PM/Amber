@@ -34,6 +34,7 @@ use pocketmine\block\Air;
 use pocketmine\block\Block;
 use pocketmine\block\BlockTypeIds;
 use pocketmine\block\RuntimeBlockStateRegistry;
+use pocketmine\block\Stair;
 use pocketmine\block\tile\Spawnable;
 use pocketmine\block\tile\Tile;
 use pocketmine\block\tile\TileFactory;
@@ -75,6 +76,7 @@ use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\nbt\tag\IntTag;
 use pocketmine\nbt\tag\StringTag;
+use pocketmine\network\mcpe\convert\BlockConnections;
 use pocketmine\network\mcpe\convert\TypeConverter;
 use pocketmine\network\mcpe\NetworkBroadcastUtils;
 use pocketmine\network\mcpe\protocol\BlockActorDataPacket;
@@ -1306,6 +1308,43 @@ class World implements ChunkManager{
 		$this->sleepTicks = $ticks;
 	}
 
+	private function getLoadedStateId(int $x, int $y, int $z) : int{
+		$chunk = $this->chunks[World::chunkHash($x >> Chunk::COORD_BIT_SIZE, $z >> Chunk::COORD_BIT_SIZE)] ?? null;
+		return $chunk?->getBlockStateId($x & Chunk::COORD_MASK, $y, $z & Chunk::COORD_MASK) ?? Block::EMPTY_STATE_ID;
+	}
+
+	private function queueConnectedNeighbours(int $x, int $y, int $z) : void{
+		foreach(Facing::HORIZONTAL as $facing){
+			[$offsetX, , $offsetZ] = Facing::OFFSET[$facing];
+			$sideX = $x + $offsetX;
+			$sideZ = $z + $offsetZ;
+			$stateId = $this->getLoadedStateId($sideX, $y, $sideZ);
+			if(!BlockConnections::isConnectable($stateId)){
+				continue;
+			}
+			$this->queueBlockResend($sideX, $y, $sideZ);
+
+			if($this->blockStateRegistry->fromStateId($stateId) instanceof Stair){
+				foreach(Facing::HORIZONTAL as $next){
+					[$nextX, , $nextZ] = Facing::OFFSET[$next];
+					if(BlockConnections::isConnectable($this->getLoadedStateId($sideX + $nextX, $y, $sideZ + $nextZ))){
+						$this->queueBlockResend($sideX + $nextX, $y, $sideZ + $nextZ);
+					}
+				}
+			}
+		}
+	}
+
+	private function queueBlockResend(int $x, int $y, int $z) : void{
+		$chunkX = $x >> Chunk::COORD_BIT_SIZE;
+		$chunkZ = $z >> Chunk::COORD_BIT_SIZE;
+		$pos = new Vector3($x, $y, $z);
+		$this->changedBlocks[World::chunkHash($chunkX, $chunkZ)][World::chunkBlockHash($x, $y, $z)] = $pos;
+		foreach($this->getChunkListeners($chunkX, $chunkZ) as $listener){
+			$listener->onBlockChanged($pos);
+		}
+	}
+
 	/**
 	 * @param Vector3[] $blocks
 	 *
@@ -1343,9 +1382,21 @@ class World implements ChunkManager{
 					);
 				}
 			}
+			$stateId = $fullBlock->getStateId();
+			$networkId = $blockTranslator->internalIdToNetworkId($stateId);
+			$dictionary = $blockTranslator->getBlockStateDictionary();
+			if($dictionary->hasVariants() && BlockConnections::isConnectable($stateId)){
+				$x = $blockPosition->getX();
+				$y = $blockPosition->getY();
+				$z = $blockPosition->getZ();
+				$networkId = $dictionary->lookupVariantStateId($networkId, BlockConnections::getVariant(
+					$stateId,
+					fn(int $offsetX, int $offsetZ) : int => $this->getLoadedStateId($x + $offsetX, $y, $z + $offsetZ)
+				));
+			}
 			$packets[] = UpdateBlockPacket::create(
 				$blockPosition,
-				$blockTranslator->internalIdToNetworkId($fullBlock->getStateId()),
+				$networkId,
 				UpdateBlockPacket::FLAG_NETWORK,
 				UpdateBlockPacket::DATA_LAYER_NORMAL
 			);
@@ -2354,6 +2405,7 @@ class World implements ChunkManager{
 		foreach($this->getChunkListeners($chunkX, $chunkZ) as $listener){
 			$listener->onBlockChanged($pos);
 		}
+		$this->queueConnectedNeighbours($x, $y, $z);
 
 		if($update){
 			$this->updateAllLight($x, $y, $z);

@@ -35,9 +35,13 @@ use pocketmine\network\mcpe\protocol\types\DimensionIds;
 use pocketmine\network\mcpe\serializer\ChunkSerializer;
 use pocketmine\scheduler\AsyncTask;
 use pocketmine\thread\NonThreadSafeValue;
+use pocketmine\utils\AssumptionFailedError;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\io\FastChunkSerializer;
+use function array_map;
 use function chr;
+use function igbinary_serialize;
+use function igbinary_unserialize;
 
 class ChunkRequestTask extends AsyncTask{
 	private const TLS_KEY_PROMISE = "promise";
@@ -51,11 +55,14 @@ class ChunkRequestTask extends AsyncTask{
 	protected NonThreadSafeValue $compressor;
 	protected int $mappingProtocol;
 	private string $tiles;
+	private string $adjacentChunks;
 
 	/**
 	 * @phpstan-param DimensionIds::* $dimensionId
+	 * @param (Chunk|null)[] $adjacentChunks
+	 * @phpstan-param array<int, Chunk|null> $adjacentChunks
 	 */
-	public function __construct(int $chunkX, int $chunkZ, int $dimensionId, Chunk $chunk, TypeConverter $typeConverter, CompressBatchPromise $promise, Compressor $compressor){
+	public function __construct(int $chunkX, int $chunkZ, int $dimensionId, Chunk $chunk, TypeConverter $typeConverter, CompressBatchPromise $promise, Compressor $compressor, array $adjacentChunks = []){
 		$this->compressor = new NonThreadSafeValue($compressor);
 		$this->mappingProtocol = $typeConverter->getProtocolId();
 
@@ -64,6 +71,10 @@ class ChunkRequestTask extends AsyncTask{
 		$this->chunkZ = $chunkZ;
 		$this->dimensionId = $dimensionId;
 		$this->tiles = ChunkSerializer::serializeTiles($chunk, $typeConverter);
+		$this->adjacentChunks = igbinary_serialize(array_map(
+			fn(?Chunk $adjacent) : ?string => $adjacent === null ? null : FastChunkSerializer::serializeTerrain($adjacent),
+			$adjacentChunks
+		)) ?? throw new AssumptionFailedError("igbinary_serialize() returned null");
 
 		$this->storeLocal(self::TLS_KEY_PROMISE, $promise);
 	}
@@ -74,7 +85,13 @@ class ChunkRequestTask extends AsyncTask{
 
 		$subCount = ChunkSerializer::getSubChunkCount($chunk, $dimensionId);
 		$converter = TypeConverter::getInstance($this->mappingProtocol);
-		$payload = ChunkSerializer::serializeFullChunk($chunk, $dimensionId, $converter, $this->tiles);
+		/** @var array<int, string|null> $serialized */
+		$serialized = igbinary_unserialize($this->adjacentChunks);
+		$adjacentChunks = array_map(
+			fn(?string $adjacent) : ?Chunk => $adjacent === null ? null : FastChunkSerializer::deserializeTerrain($adjacent),
+			$serialized
+		);
+		$payload = ChunkSerializer::serializeFullChunk($chunk, $dimensionId, $converter, $this->tiles, $adjacentChunks);
 
 		$stream = new ByteBufferWriter();
 		PacketBatch::encodePackets($stream, $this->mappingProtocol, [LevelChunkPacket::create(new ChunkPosition($this->chunkX, $this->chunkZ), $dimensionId, $subCount, null, false, [], $payload)]);
