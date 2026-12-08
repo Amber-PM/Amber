@@ -12,5 +12,7 @@ interface ArgumentParser{
 
 	public function getTypeHint() : string;
 
+	public function getHint() : ParameterHint;
+
 	public function parse(array $tokens, CommandSender $sender, array $previousValues) : ParseResult;
 }

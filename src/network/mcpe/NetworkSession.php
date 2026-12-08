@@ -100,16 +100,7 @@ use pocketmine\network\mcpe\protocol\types\BlockPosition;
 use pocketmine\network\mcpe\protocol\types\command\CommandData;
 use pocketmine\command\OverloadedCommand;
 use pocketmine\command\overload\ArgumentParser;
-use pocketmine\command\overload\BoolArgumentParser;
-use pocketmine\command\overload\StringArgumentParser;
-use pocketmine\command\overload\DynamicEnumArgumentParser;
-use pocketmine\command\overload\IntegerArgumentParser;
-use pocketmine\command\overload\FloatArgumentParser;
-use pocketmine\command\overload\PlayerArgumentParser;
-use pocketmine\command\overload\PlayerOrSelfArgumentParser;
-use pocketmine\command\overload\Vector3ArgumentParser;
-use pocketmine\command\overload\GreedyStringArgumentParser;
-use pocketmine\command\overload\ItemArgumentParser;
+use pocketmine\command\overload\ParameterHintType;
 use pocketmine\item\StringToItemParser;
 use pocketmine\network\mcpe\protocol\types\command\CommandHardEnum;
 use pocketmine\network\mcpe\protocol\types\command\CommandOverload;
@@ -117,6 +108,7 @@ use pocketmine\network\mcpe\protocol\types\command\CommandParameter;
 use pocketmine\network\mcpe\protocol\types\command\CommandPermissions;
 use pocketmine\network\mcpe\protocol\types\CompressionAlgorithm;
 use pocketmine\network\mcpe\protocol\types\DimensionIds;
+use pocketmine\network\mcpe\protocol\types\ItemTypeEntry;
 use pocketmine\network\mcpe\protocol\types\PlayerListEntry;
 use pocketmine\network\mcpe\protocol\types\PlayerPermissions;
 use pocketmine\network\mcpe\protocol\UpdateAbilitiesPacket;
@@ -1402,38 +1394,25 @@ class NetworkSession{
 	}
 
 	private function buildCommandHintParameter(string $label, string $name, ArgumentParser $parser, bool $optional) : CommandParameter{
-		if($parser instanceof BoolArgumentParser){
-			return CommandParameter::enum($name, new CommandHardEnum(ucfirst($label) . ucfirst($name) . "Bool", ["true", "false"]), 0, $optional);
-		}
+		$hint = $parser->getHint();
+		$enum = fn(string $enumName, array $values) => CommandParameter::enum($name, new CommandHardEnum($enumName, $values), 0, $optional);
+		$standard = fn(int $type) => CommandParameter::standard($name, AvailableCommandsPacket::convertArg($this->getProtocolId(), $type), 0, $optional);
 
-		if($parser instanceof StringArgumentParser && ($allowedValues = $parser->getAllowedValues()) !== null){
-			return CommandParameter::enum($name, new CommandHardEnum(ucfirst($label) . ucfirst($name) . "Enum", $allowedValues), 0, $optional);
-		}
-
-		if($parser instanceof DynamicEnumArgumentParser){
-			return CommandParameter::enum($name, new CommandHardEnum(ucfirst($label) . ucfirst($name) . "Enum", $parser->getValues()), 0, $optional);
-		}
-
-		// with this item icon should appear in the tab completion menu or atleast thats what i think
-		if($parser instanceof ItemArgumentParser){
-			$itemIds = [];
-			foreach($this->typeConverter->getItemTypeDictionary()->getEntries() as $entry){
-				$itemIds[] = $entry->getStringId();
-			}
-			return CommandParameter::enum($name, new CommandHardEnum("Item", $itemIds), 0, $optional);
-		}
-
-		$type = match(true){
-			$parser instanceof IntegerArgumentParser => AvailableCommandsPacket::ARG_TYPE_INT,
-			$parser instanceof FloatArgumentParser => AvailableCommandsPacket::ARG_TYPE_FLOAT,
-			$parser instanceof PlayerArgumentParser => AvailableCommandsPacket::ARG_TYPE_TARGET,
-			$parser instanceof PlayerOrSelfArgumentParser => AvailableCommandsPacket::ARG_TYPE_TARGET,
-			$parser instanceof Vector3ArgumentParser => AvailableCommandsPacket::ARG_TYPE_POSITION,
-			$parser instanceof GreedyStringArgumentParser => AvailableCommandsPacket::ARG_TYPE_RAWTEXT,
-			default => AvailableCommandsPacket::ARG_TYPE_STRING,
+		return match($hint->getType()){
+			ParameterHintType::BOOL => $enum(ucfirst($label) . ucfirst($name) . "Bool", ["true", "false"]),
+			ParameterHintType::OPTIONS => $enum(ucfirst($label) . ucfirst($name) . "Enum", $hint->getOptions()),
+			// with this item icon should appear in the tab completion menu or atleast thats what i think
+			ParameterHintType::ITEM => $enum("Item", array_map(
+				fn(ItemTypeEntry $entry) => $entry->getStringId(),
+				$this->typeConverter->getItemTypeDictionary()->getEntries()
+			)),
+			ParameterHintType::INT => $standard(AvailableCommandsPacket::ARG_TYPE_INT),
+			ParameterHintType::FLOAT => $standard(AvailableCommandsPacket::ARG_TYPE_FLOAT),
+			ParameterHintType::PLAYER => $standard(AvailableCommandsPacket::ARG_TYPE_TARGET),
+			ParameterHintType::POSITION => $standard(AvailableCommandsPacket::ARG_TYPE_POSITION),
+			ParameterHintType::TEXT => $standard(AvailableCommandsPacket::ARG_TYPE_RAWTEXT),
+			ParameterHintType::WORD => $standard(AvailableCommandsPacket::ARG_TYPE_STRING),
 		};
-
-		return CommandParameter::standard($name, AvailableCommandsPacket::convertArg($this->getProtocolId(), $type), 0, $optional);
 	}
 
 	/**

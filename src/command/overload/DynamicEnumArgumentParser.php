@@ -25,6 +25,10 @@ final class DynamicEnumArgumentParser implements ArgumentParser{
 		return "string";
 	}
 
+	public function getHint() : ParameterHint{
+		return ParameterHint::options($this->getValues());
+	}
+
 	/**
 	 * @return string[]
 	 */

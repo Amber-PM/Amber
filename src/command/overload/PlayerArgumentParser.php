@@ -17,6 +17,10 @@ final class PlayerArgumentParser implements ArgumentParser{
 		return "player";
 	}
 
+	public function getHint() : ParameterHint{
+		return ParameterHint::player();
+	}
+
 	public function parse(array $tokens, CommandSender $sender, array $previousValues) : ParseResult{
 		$player = $sender->getServer()->getPlayerByPrefix($tokens[0]);
 		if($player === null){

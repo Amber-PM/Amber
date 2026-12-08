@@ -23,6 +23,10 @@ final class StringArgumentParser implements ArgumentParser{
 		return "string";
 	}
 
+	public function getHint() : ParameterHint{
+		return $this->allowedValues === null ? ParameterHint::word() : ParameterHint::options($this->allowedValues);
+	}
+
 	public function getAllowedValues() : ?array{
 		return $this->allowedValues;
 	}

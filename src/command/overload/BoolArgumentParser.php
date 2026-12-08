@@ -17,6 +17,10 @@ final class BoolArgumentParser implements ArgumentParser{
 		return "bool";
 	}
 
+	public function getHint() : ParameterHint{
+		return ParameterHint::bool();
+	}
+
 	public function parse(array $tokens, CommandSender $sender, array $previousValues) : ParseResult{
 		$token = strtolower($tokens[0]);
 		return match($token){
