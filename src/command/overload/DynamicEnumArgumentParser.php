@@ -7,7 +7,6 @@ namespace pocketmine\command\overload;
 use pocketmine\command\CommandSender;
 use pocketmine\command\overload\attribute\DynamicEnumProvider;
 use function implode;
-use function in_array;
 
 final class DynamicEnumArgumentParser implements ArgumentParser{
 
@@ -36,10 +35,11 @@ final class DynamicEnumArgumentParser implements ArgumentParser{
 	public function parse(array $tokens, CommandSender $sender, array $previousValues) : ParseResult{
 		$token = $tokens[0];
 		$values = $this->getValues();
-		if(!in_array($token, $values, true)){
+		$value = StringArgumentParser::matchValue($token, $values);
+		if($value === null){
 			return ParseResult::fail("\"$token\" is not one of: " . implode(", ", $values));
 		}
 
-		return ParseResult::ok($token);
+		return ParseResult::ok($value);
 	}
 }

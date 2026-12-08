@@ -76,4 +76,23 @@ final class CommandOverloadTest extends TestCase{
 		self::assertNull($this->dispatch($overload, []));
 		self::assertEquals(new Vector3(1, 2, 3), $this->dispatch($overload, ["1", "2", "3"]));
 	}
+
+	public function testEnumValuesMatchIgnoringCaseAndPassTheDeclaredValue() : void{
+		$overload = new CommandOverload(
+			fn(CommandSender $sender, string $action) => $action,
+			explicitParsers: ["action" => new StringArgumentParser(["list", "backup"])]
+		);
+
+		self::assertSame("list", $this->dispatch($overload, ["LIST"]));
+		self::assertFalse($overload->tryParse($this->createStub(CommandSender::class), ["nope"])->isOk());
+	}
+
+	public function testExactEnumValueWinsOverCaseInsensitiveMatch() : void{
+		$overload = new CommandOverload(
+			fn(CommandSender $sender, string $world) => $world,
+			explicitParsers: ["world" => new StringArgumentParser(["Arena", "arena"])]
+		);
+
+		self::assertSame("arena", $this->dispatch($overload, ["arena"]));
+	}
 }
