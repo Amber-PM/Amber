@@ -13,13 +13,13 @@
 	<a href="LICENSE"><img alt="License: LGPL-3.0" src="https://img.shields.io/badge/License-LGPL--3.0-blue.svg"></a>
 </p>
 
-One server for every client from **1.20.0 to 26.60**, with no proxy or translator in front. It keeps the PocketMine-MP 5 plugin API and adds native APIs for things plugins usually fake.
+One server for every client from **1.20.0 to 26.70**, with no proxy or translator in front. It keeps the PocketMine-MP 5 plugin API and adds native APIs for things plugins usually fake.
 
 ## Highlights
 
 **For networks**
 
-- [Multi-version](https://github.com/Amber-PM/Amber/wiki/Multi-Version-Protocol): protocols 589 to 2225 on the same server, with per-version allow and block lists.
+- [Multi-version](https://github.com/Amber-PM/Amber/wiki/Multi-Version-Protocol): protocols 589 to 2259 on the same server, with per-version allow and block lists.
 - [NetherNet and RakNet](https://github.com/Amber-PM/Amber/wiki/NetherNet-Setup) at the same time, so old and new clients can both join.
 - [Lower chunk memory](https://github.com/Amber-PM/Amber/wiki/Performance): chunks that are only being viewed are released from server memory.
 
