@@ -6,8 +6,6 @@ namespace pocketmine\command\overload;
 
 use pocketmine\command\CommandSender;
 use pocketmine\command\overload\attribute\ParserAttribute;
-use pocketmine\math\Vector3;
-use pocketmine\player\Player;
 use ReflectionAttribute;
 use ReflectionFunction;
 use ReflectionNamedType;
@@ -104,15 +102,7 @@ final class CommandOverload{
 	}
 
 	private static function createDefaultParser(string $typeName) : ArgumentParser{
-		return match($typeName){
-			"int" => new IntegerArgumentParser(),
-			"float" => new FloatArgumentParser(),
-			"string" => new StringArgumentParser(),
-			"bool" => new BoolArgumentParser(),
-			Player::class => new PlayerArgumentParser(),
-			Vector3::class => new Vector3ArgumentParser(),
-			default => throw new RuntimeException("No default argument parser registered for type $typeName"),
-		};
+		return ArgumentTypes::create($typeName) ?? throw new RuntimeException("No default argument parser registered for type $typeName");
 	}
 
 	public function getParameterDefinitions() : array{
