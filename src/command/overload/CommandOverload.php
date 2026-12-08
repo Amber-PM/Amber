@@ -186,6 +186,15 @@ final class CommandOverload{
 	}
 
 	public function call(CommandSender $sender, array $values) : mixed{
+		//omitted arguments still have to be passed, as a nullable parameter may not declare a default
+		$omitted = array_slice((new ReflectionFunction($this->handler))->getParameters(), 1 + count($values));
+		foreach($omitted as $parameter){
+			if($parameter->isVariadic()){
+				break;
+			}
+			$values[] = $parameter->isDefaultValueAvailable() ? $parameter->getDefaultValue() : null;
+		}
+
 		return call_user_func_array($this->handler, [$sender, ...$values]);
 	}
 }
