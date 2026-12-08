@@ -36,17 +36,11 @@ final class BiomeDefinitionEntryData{
 	/** @required */
 	public float $downfall;
 
-	/** @required */
-	public float $redSporeDensity;
-
-	/** @required */
-	public float $blueSporeDensity;
-
-	/** @required */
-	public float $ashDensity;
-
-	/** @required */
-	public float $whiteAshDensity;
+	// newer biome dumps leave these fields out
+	public float $redSporeDensity = 0.0;
+	public float $blueSporeDensity = 0.0;
+	public float $ashDensity = 0.0;
+	public float $whiteAshDensity = 0.0;
 
 	/** @required */
 	public float $foliageSnow;
