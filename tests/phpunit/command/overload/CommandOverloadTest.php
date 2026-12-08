@@ -25,6 +25,7 @@ namespace pocketmine\command\overload;
 
 use PHPUnit\Framework\TestCase;
 use pocketmine\command\CommandSender;
+use pocketmine\math\Vector3;
 
 final class CommandOverloadTest extends TestCase{
 
@@ -50,5 +51,29 @@ final class CommandOverloadTest extends TestCase{
 
 		self::assertSame([5, "x"], $this->dispatch($overload, []));
 		self::assertSame([2, "x"], $this->dispatch($overload, ["2"]));
+	}
+
+	/**
+	 * @return string[][][]
+	 */
+	public static function incompleteVectorProvider() : array{
+		return [[["1"]], [["1", "2"]]];
+	}
+
+	/**
+	 * @dataProvider incompleteVectorProvider
+	 * @param string[] $args
+	 */
+	public function testIncompleteOptionalVectorIsRejected(array $args) : void{
+		$overload = new CommandOverload(fn(CommandSender $sender, ?Vector3 $pos = null) => $pos);
+
+		self::assertFalse($overload->tryParse($this->createStub(CommandSender::class), $args)->isOk());
+	}
+
+	public function testOptionalVectorCanBeOmittedOrComplete() : void{
+		$overload = new CommandOverload(fn(CommandSender $sender, ?Vector3 $pos = null) => $pos);
+
+		self::assertNull($this->dispatch($overload, []));
+		self::assertEquals(new Vector3(1, 2, 3), $this->dispatch($overload, ["1", "2", "3"]));
 	}
 }

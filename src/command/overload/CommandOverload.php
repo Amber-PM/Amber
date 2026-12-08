@@ -163,7 +163,7 @@ final class CommandOverload{
 		foreach($this->parsers as $i => $parser){
 			$isGreedy = $parser instanceof GreedyStringArgumentParser;
 			$consumed = $isGreedy ? $remaining : $parser->getConsumedTokens();
-			if(!$isGreedy && $this->optional[$i] && $remaining < $consumed){
+			if(!$isGreedy && $this->optional[$i] && $remaining === 0){
 				break;
 			}
 
