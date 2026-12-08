@@ -6,6 +6,7 @@ namespace pocketmine\network\mcpe\nethernet;
 require_once dirname(__DIR__, 3) . '/nethernet-bootstrap.php';
 
 use amber\nethernet\identity\PeerIdentity;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use pocketmine\network\mcpe\JwtUtils;
 use pmmp\encoding\ByteBufferReader;
@@ -135,18 +136,33 @@ final class SessionTransportPolicyTest extends TestCase{
 		new NetherNetSessionPolicy(new PeerIdentity('untrusted', 'garbage'));
 	}
 
-	public function testNetworkSettingsAndSessionTransitionEnableZlib() : void{
+	/** @return iterable<string, array{int}> */
+	public static function supportedNetherNetProtocols() : iterable{
+		yield '26.60' => [ProtocolInfo::PROTOCOL_1_26_60];
+		yield '26.70' => [ProtocolInfo::PROTOCOL_1_26_70];
+	}
+
+	#[DataProvider('supportedNetherNetProtocols')]
+	public function testNetworkSettingsAndSessionTransitionEnableZlib(int $protocolId) : void{
 		[$session, $sender, $server] = $this->session(new NetherNetSessionPolicy(new PeerIdentity('trusted', self::key())));
+		$session->expects(self::once())->method('setProtocolId')->with($protocolId)->willReturnCallback(
+			static function(int $negotiatedProtocol) use ($session) : void{
+				self::property($session, 'protocolId', $negotiatedProtocol);
+			}
+		);
 		$instance = new \ReflectionProperty(Server::class, 'instance');
 		$previous = $instance->getValue();
 		$instance->setValue(null, $server);
 		try{
 			$handler = new SessionStartPacketHandler($session, fn() => (new \ReflectionMethod(NetworkSession::class, 'onSessionStartSuccess'))->invoke($session));
-			self::assertTrue($handler->handleRequestNetworkSettings(RequestNetworkSettingsPacket::create(ProtocolInfo::CURRENT_PROTOCOL)));
+			self::assertTrue($handler->handleRequestNetworkSettings(RequestNetworkSettingsPacket::create($protocolId)));
 			self::assertCount(1, $sender->sent);
 			$buffers = iterator_to_array(PacketBatch::decodeRaw(new ByteBufferReader($sender->sent[0])));
 			$settings = new NetworkSettingsPacket();
-			$settings->decode(new ByteBufferReader($buffers[0]), ProtocolInfo::CURRENT_PROTOCOL);
+			$reader = new ByteBufferReader($buffers[0]);
+			$settings->decode($reader, $protocolId);
+			self::assertSame(0, $reader->getUnreadLength());
+			self::assertSame($protocolId, $session->getProtocolId());
 			self::assertSame(CompressionAlgorithm::ZLIB, $settings->getCompressionAlgorithm());
 			self::assertTrue((new \ReflectionProperty(NetworkSession::class, 'enableCompression'))->getValue($session));
 			self::assertInstanceOf(LoginPacketHandler::class, self::handler($session));

@@ -139,6 +139,7 @@ final class ItemTranslator{
 
 	public static function getItemSchemaId(int $protocolId) : int{
 		return match($protocolId){
+			ProtocolInfo::PROTOCOL_1_26_70,
 			ProtocolInfo::PROTOCOL_1_26_60,
 			ProtocolInfo::PROTOCOL_1_26_51,
 			ProtocolInfo::PROTOCOL_1_26_50,

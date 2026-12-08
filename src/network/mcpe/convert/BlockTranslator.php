@@ -43,6 +43,10 @@ final class BlockTranslator{
 	public const BLOCK_STATE_META_MAP_PATH = 1;
 
 	private const PATHS = [
+		ProtocolInfo::PROTOCOL_1_26_70 => [
+			self::CANONICAL_BLOCK_STATES_PATH => '-1.26.70',
+			self::BLOCK_STATE_META_MAP_PATH => '-1.26.70',
+		],
 		ProtocolInfo::PROTOCOL_1_26_60 => [
 			self::CANONICAL_BLOCK_STATES_PATH => '-1.26.60',
 			self::BLOCK_STATE_META_MAP_PATH => '-1.26.60',
