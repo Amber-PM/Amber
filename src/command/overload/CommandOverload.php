@@ -142,8 +142,8 @@ final class CommandOverload{
 
 	public function tryParse(CommandSender $sender, array $tokens) : ParseAttempt{
 		$tokenCount = count($tokens);
-		if($tokenCount < $this->minTokens || $tokenCount > $this->getMaxTokens()){
-			return ParseAttempt::fail("Wrong number of arguments");
+		if($tokenCount > $this->getMaxTokens()){
+			return ParseAttempt::fail();
 		}
 
 		$values = [];
@@ -159,12 +159,14 @@ final class CommandOverload{
 
 			$slice = array_slice($tokens, $offset, $consumed);
 			if(!$isGreedy && count($slice) < $consumed){
-				return ParseAttempt::fail("Wrong number of arguments");
+				return ParseAttempt::fail(failedAt: $offset);
 			}
 
 			$result = $parser->parse($slice, $sender, $values);
 			if(!$result->isOk()){
-				return ParseAttempt::fail($result->getError());
+				$hint = $parser->getHint();
+				$unknownOption = $hint->getType() === ParameterHintType::OPTIONS && StringArgumentParser::matchValue($slice[0], $hint->getOptions()) === null;
+				return ParseAttempt::fail($result->getError(), $offset, $unknownOption ? $hint->getOptions() : []);
 			}
 
 			$values[] = $result->getValue();

@@ -8,8 +8,12 @@ use pocketmine\command\overload\CommandOverload;
 use pocketmine\command\utils\InvalidCommandSyntaxException;
 use pocketmine\lang\Translatable;
 use pocketmine\utils\TextFormat;
+use function array_push;
+use function array_unique;
+use function array_unshift;
 use function count;
 use function implode;
+use function in_array;
 use function usort;
 
 abstract class OverloadedCommand extends Command{
@@ -46,21 +50,24 @@ abstract class OverloadedCommand extends Command{
 			return false;
 		}
 
-		$argCount = count($args);
 		$deniedPermission = null;
-		$lastError = null;
+		$failures = [];
+		$depth = 0;
 
 		foreach($this->overloads as $overload){
-			if(!$overload->acceptsSender($sender)){
-				continue;
-			}
-			if($argCount < $overload->getMinTokens() || $argCount > $overload->getMaxTokens()){
+			if(!$overload->acceptsSender($sender) || count($args) > $overload->getMaxTokens()){
 				continue;
 			}
 
 			$attempt = $overload->tryParse($sender, $args);
 			if(!$attempt->isOk()){
-				$lastError = $attempt->getError();
+				if($attempt->getFailedAt() > $depth){
+					$depth = $attempt->getFailedAt();
+					$failures = [];
+				}
+				if($attempt->getFailedAt() === $depth){
+					$failures[] = $attempt;
+				}
 				continue;
 			}
 
@@ -78,8 +85,20 @@ abstract class OverloadedCommand extends Command{
 			return false;
 		}
 
-		if($lastError !== null){
-			$sender->sendMessage($lastError instanceof Translatable ? $lastError->prefix(TextFormat::RED) : TextFormat::RED . $lastError);
+		$options = [];
+		$errors = [];
+		foreach($failures as $failure){
+			if($failure->getOptions() !== []){
+				array_push($options, ...$failure->getOptions());
+			}elseif($failure->getError() !== "" && !in_array($failure->getError(), $errors, false)){
+				$errors[] = $failure->getError();
+			}
+		}
+		if($options !== []){
+			array_unshift($errors, "\"$args[$depth]\" is not one of: " . implode(", ", array_unique($options)));
+		}
+		foreach($errors as $error){
+			$sender->sendMessage($error instanceof Translatable ? $error->prefix(TextFormat::RED) : TextFormat::RED . $error);
 		}
 
 		throw new InvalidCommandSyntaxException();
