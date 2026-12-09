@@ -1,8 +1,9 @@
 includes:
+	- phpstan-baseline.neon
 	- tests/phpstan/configs/property-hook-sadness.neon
 
 parameters:
-	level: 2
+	level: 5
 	checkMissingCallableSignature: false
 	treatPhpDocTypesAsCertain: false
 	paths:
