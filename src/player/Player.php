@@ -2619,7 +2619,7 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			$newLocks = $ev->getFlags();
 		}
 		$this->activeInputLocks = $newLocks;
-		$this->networkSession?->sendDataPacket(UpdateClientInputLocksPacket::create($this->activeInputLocks, $this->getPosition()));
+		$this->sendInputLocks();
 	}
 
 	public function unlockInputs(InputLockFlags ...$flags) : void{
@@ -2640,7 +2640,15 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			$newLocks = $ev->getFlags();
 		}
 		$this->activeInputLocks = $newLocks;
-		$this->networkSession?->sendDataPacket(UpdateClientInputLocksPacket::create($this->activeInputLocks, $this->getPosition()));
+		$this->sendInputLocks();
+	}
+
+	private function sendInputLocks() : void{
+		if($this->networkSession === null){
+			return;
+		}
+		$flags = $this->activeInputLocks & InputLockFlags::supportedBy($this->networkSession->getProtocolId());
+		$this->networkSession->sendDataPacket(UpdateClientInputLocksPacket::create($flags, $this->getPosition()));
 	}
 
 	public function clearInputLocks() : void{
