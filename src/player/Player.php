@@ -70,6 +70,7 @@ use pocketmine\event\player\PlayerEntityPickEvent;
 use pocketmine\event\player\PlayerExhaustEvent;
 use pocketmine\event\player\PlayerGameModeChangeEvent;
 use pocketmine\event\player\PlayerInputLockEvent;
+use pocketmine\event\player\PlayerClickEvent;
 use pocketmine\event\player\PlayerInteractEvent;
 use pocketmine\event\player\PlayerItemConsumeEvent;
 use pocketmine\event\player\PlayerItemHeldEvent;
@@ -2137,6 +2138,11 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 
 		$target = $this->getWorld()->getBlock($pos);
 
+		PlayerClickEvent::block($this, $target)->call();
+		if(!$this->isConnected()){
+			return false; //a handler kicked the player
+		}
+
 		$ev = new PlayerInteractEvent($this, $this->inventory->getItemInHand(), $target, null, $face, PlayerInteractEvent::LEFT_CLICK_BLOCK);
 		if($this->isSpectator()){
 			$ev->cancel();
@@ -2233,6 +2239,11 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	 * @return bool if the entity was dealt damage
 	 */
 	public function attackEntity(Entity $entity) : bool{
+		PlayerClickEvent::entity($this, $entity)->call();
+		if(!$this->isConnected()){
+			return false; //a handler kicked the player
+		}
+
 		if(!$entity->isAlive()){
 			return false;
 		}
@@ -2315,6 +2326,11 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 	 * Under normal circumstances, this will just play the no-damage attack sound and the arm-swing animation.
 	 */
 	public function missSwing() : void{
+		PlayerClickEvent::air($this)->call();
+		if(!$this->isConnected()){
+			return; //a handler kicked the player
+		}
+
 		$ev = new PlayerMissSwingEvent($this);
 		$ev->call();
 		if(!$ev->isCancelled()){
