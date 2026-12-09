@@ -50,7 +50,7 @@ final class Vector3ArgumentParser implements ArgumentParser{
 				$value += match($i){
 					0 => $base->x,
 					1 => $base->y,
-					2 => $base->z,
+					default => $base->z,
 				};
 			}
 			if($value < $this->min || $value > $this->max){

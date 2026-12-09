@@ -185,7 +185,7 @@ class InGamePacketHandler extends PacketHandler{
 		$rawPitch = $packet->getPitch();
 		$inputFlags = $packet->getInputFlags();
 		$vehicleInfo = $packet->getVehicleInfo();
-		foreach([$rawPos->x, $rawPos->y, $rawPos->z, $rawYaw, $packet->getHeadYaw(), $rawPitch, $packet->getDelta()->x, $packet->getDelta()->y, $packet->getDelta()->z, $packet->getMoveVecX(), $packet->getMoveVecZ(), $vehicleInfo?->getVehicleRotation()?->x ?? 0.0, $vehicleInfo?->getVehicleRotation()?->y ?? 0.0] as $float){
+		foreach([$rawPos->x, $rawPos->y, $rawPos->z, $rawYaw, $packet->getHeadYaw(), $rawPitch, $packet->getDelta()->x, $packet->getDelta()->y, $packet->getDelta()->z, $packet->getMoveVecX(), $packet->getMoveVecZ(), $vehicleInfo?->getVehicleRotation()->x ?? 0.0, $vehicleInfo?->getVehicleRotation()->y ?? 0.0] as $float){
 			if(is_infinite($float) || is_nan($float)){
 				$this->session->getLogger()->debug("Invalid movement received, contains NAN/INF components");
 				return false;

@@ -43,7 +43,7 @@ final class ShapeGroup{
 	}
 
 	public function update(int $index, Shape $newShape, ?Vector3 $newPos = null) : void{
-		$this->handles[$index]?->update($newShape, $newPos);
+		($this->handles[$index] ?? null)?->update($newShape, $newPos);
 	}
 
 	public function get(int $index) : ?ShapeHandle{

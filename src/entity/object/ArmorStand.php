@@ -379,7 +379,7 @@ class ArmorStand extends Living{
 		if($source instanceof EntityDamageByEntityEvent && $source->getCause() === EntityDamageEvent::CAUSE_ENTITY_ATTACK){
 			$damager = $source->getDamager();
 			if($damager instanceof Player){
-				if($damager->isSpectator() || !$this->callDamageEvent($source) || $damager->isSpectator()){
+				if($damager->isSpectator() || !$this->callDamageEvent($source)){
 					$source->cancel();
 					return;
 				}
