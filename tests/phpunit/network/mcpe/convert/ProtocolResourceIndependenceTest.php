@@ -43,7 +43,7 @@ final class ProtocolResourceIndependenceTest extends TestCase{
 
 	/** @dataProvider defaults */
 	public function testResourcesAdmissionAndWorldLimitDoNotFollowDefault(int $default) : void{
-		$command = [PHP_BINARY, '-c', php_ini_loaded_file(), '-dmemory_limit=2G', __DIR__ . '/fixtures/check-protocol-resources.php', (string) $default];
+		$command = [PHP_BINARY, '-c', php_ini_loaded_file(), '-dmemory_limit=4G', __DIR__ . '/fixtures/check-protocol-resources.php', (string) $default];
 		$process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
 		self::assertIsResource($process);
 		$output = stream_get_contents($pipes[1]);

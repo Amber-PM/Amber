@@ -328,6 +328,9 @@ final class NetherNetInterfaceTest extends TestCase{
 	}
 
 	public function testTakenSignalingPortNamesThePortAndRcon() : void{
+		if(PHP_OS_FAMILY === 'Windows'){
+			self::markTestSkipped('windows lets a second socket bind a used port');
+		}
 		$taken = stream_socket_server('tcp://127.0.0.1:0');
 		self::assertNotFalse($taken);
 		try{
