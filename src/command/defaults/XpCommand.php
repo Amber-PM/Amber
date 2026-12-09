@@ -25,6 +25,7 @@ namespace pocketmine\command\defaults;
 
 use pocketmine\command\CommandSender;
 use pocketmine\command\OverloadedCommand;
+use pocketmine\command\overload\PlayerArgumentParser;
 use pocketmine\entity\Attribute;
 use pocketmine\lang\KnownTranslationFactory;
 use pocketmine\permission\DefaultPermissionNames;
@@ -56,7 +57,8 @@ class XpCommand extends OverloadedCommand{
 		);
 		$this->addOverload(
 			fn(CommandSender $sender, string $amount, Player $target) => $this->applyXp($sender, $target, $amount),
-			DefaultPermissionNames::COMMAND_XP_OTHER
+			DefaultPermissionNames::COMMAND_XP_OTHER,
+			["target" => new PlayerArgumentParser(true)]
 		);
 	}
 

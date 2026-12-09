@@ -34,11 +34,11 @@ class SpawnpointCommand extends OverloadedCommand{
 		);
 		$this->addOverload(
 			fn(Player $sender, Player $target) => $this->setSpawn($sender, $target, $sender->getPosition()->asVector3()),
-			explicitParsers: ["target" => new PlayerOrSelfArgumentParser()]
+			explicitParsers: ["target" => new PlayerOrSelfArgumentParser(true)]
 		);
 		$this->addOverload(
 			fn(CommandSender $sender, Player $target, Vector3 $position) => $this->setSpawn($sender, $target, $position),
-			explicitParsers: ["target" => new PlayerOrSelfArgumentParser(), "position" => new Vector3ArgumentParser()]
+			explicitParsers: ["target" => new PlayerOrSelfArgumentParser(true), "position" => new Vector3ArgumentParser()]
 		);
 	}
 

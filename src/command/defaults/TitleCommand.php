@@ -26,7 +26,7 @@ class TitleCommand extends OverloadedCommand{
 			DefaultPermissionNames::COMMAND_TITLE_OTHER
 		]);
 
-		$targetParser = new PlayerOrSelfArgumentParser();
+		$targetParser = new PlayerOrSelfArgumentParser(true);
 
 		$this->addOverload(
 			fn(CommandSender $sender, Player $target, string $action) => $this->clear($sender, $target),

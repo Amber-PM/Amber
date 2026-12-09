@@ -187,6 +187,27 @@ final class CommandOverload{
 			$values[] = $parameter->isDefaultValueAvailable() ? $parameter->getDefaultValue() : null;
 		}
 
+		return $this->invoke($sender, $values, 0);
+	}
+
+	private function invoke(CommandSender $sender, array $values, int $from) : mixed{
+		for($i = $from; $i < count($values); $i++){
+			if(!($values[$i] instanceof PlayerSelection)){
+				continue;
+			}
+
+			$succeeded = true;
+			foreach($values[$i]->getPlayers() as $player){
+				if(!$player->isConnected()){
+					continue;
+				}
+				$values[$i] = $player;
+				$succeeded = ($this->invoke($sender, $values, $i + 1) ?? true) !== false && $succeeded;
+			}
+
+			return $succeeded;
+		}
+
 		return call_user_func_array($this->handler, [$sender, ...$values]);
 	}
 }

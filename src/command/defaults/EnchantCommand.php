@@ -51,7 +51,7 @@ class EnchantCommand extends OverloadedCommand{
 		$this->addOverload(
 			fn(CommandSender $sender, Player $target, string $enchantment, ?int $level = null) => $this->applyEnchant($sender, $target, $enchantment, $level),
 			explicitParsers: [
-				"target" => new PlayerOrSelfArgumentParser(),
+				"target" => new PlayerOrSelfArgumentParser(true),
 				"enchantment" => new StringArgumentParser(StringToEnchantmentParser::getInstance()->getKnownAliases())
 			]
 		);
