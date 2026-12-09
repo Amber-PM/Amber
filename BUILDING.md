@@ -1,44 +1,64 @@
 # Building AmberPM
 
-This guide covers **production releases and the stable `main` branch**.
+You only need this to run unreleased code or to work on AmberPM. To run a server, use a [release](https://github.com/Amber-PM/Amber/releases/latest).
 
-## Recommended: use a release
+## Requirements
 
-Building from source is optional. For a production server, download:
+- Git and Composer.
+- PHP 8.4 or newer, 64-bit, thread-safe (ZTS), with the extensions listed in [`composer.json`](composer.json). The runtimes from [PHP-Binaries](https://github.com/Amber-PM/PHP-Binaries/releases) are the easiest way to get them.
 
-1. **AmberPM server:** the `PocketMine-MP.phar` asset from [AmberPM Releases](https://github.com/Amber-PM/Amber/releases/latest).
-2. **PHP runtime:** a matching Windows or Linux package from [Amber-PM/PHP-Binaries Releases](https://github.com/Amber-PM/PHP-Binaries/releases). PHP 8.4 is the stable runtime; PHP 8.5 releases are marked pre-release.
-3. Extract the PHP runtime into your server directory, preserving its `bin/` structure, and place `PocketMine-MP.phar` in the server directory.
+Composer downloads the Amber forks of BedrockProtocol, BedrockData and NetherNet. No extra clones are needed.
 
-The PHAR does **not** include the PHP interpreter or its extensions. The runtime must be 64-bit, thread-safe (ZTS), and include the PocketMine-MP extensions. Use a validated runtime package for your operating system.
-
-To launch, use the startup scripts from the AmberPM source checkout (`start.cmd` on Windows or `start.sh` on Linux) or configure your server host to execute `PocketMine-MP.phar` with the extracted PHP binary and its `php.ini`.
-
-## Build from stable source
-
-Requirements: Git, Composer, and PHP **8.4 or newer**, 64-bit, with the extensions listed in `composer.json`.
+## Build
 
 ```sh
-git clone --branch main https://github.com/Amber-PM/Amber.git
+git clone https://github.com/Amber-PM/Amber.git
 cd Amber
 composer run make-server
 ```
 
-The Composer script installs the locked production dependencies and creates `PocketMine-MP.phar` in the repository root. BedrockProtocol and BedrockData are downloaded through Composer; no sibling clones are required.
+The result is `PocketMine-MP.phar` in the repository root.
 
-On Windows, `compile.bat` is also available. It requires a compatible PHP runtime.
+### Windows shortcut
 
-To rebuild after updates to `main`, run:
+```cmd
+compile.bat
+```
+
+It uses `bin\php\php.exe`, `..\bin\php\php.exe` or `php` from `PATH`, and downloads `composer.phar` if Composer is missing. It skips Composer's platform checks, so a successful build does **not** prove your PHP has every required extension.
+
+## Run
+
+Put the PHAR, the start script and the PHP runtime's `bin/` folder in the same directory.
+
+| System | Command |
+|---|---|
+| Windows | `start.cmd` or `start.ps1` |
+| Linux / macOS | `./start.sh` |
+
+## Update
 
 ```sh
 git pull --ff-only
 composer run make-server
 ```
 
-The build script runs `composer install` using the locked dependency versions.
+Stop the server and back up worlds, configuration and plugins before replacing the PHAR.
 
-## Running and updating
+## Local protocol or data changes
 
-Keep your worlds, configuration files, and plugins backed up before replacing a PHAR or PHP runtime. Shut down the server cleanly before upgrading and confirm plugin compatibility with the selected PHP version.
+To build against local checkouts of [BedrockProtocol](https://github.com/Amber-PM/BedrockProtocol) and [BedrockData](https://github.com/Amber-PM/BedrockData), clone them next to the `Amber` folder and run:
 
-For a release installation, download the new stable PHAR from [AmberPM Releases](https://github.com/Amber-PM/Amber/releases) and a compatible runtime from [Amber-PM/PHP-Binaries Releases](https://github.com/Amber-PM/PHP-Binaries/releases), as needed. Avoid development builds on production servers.
+```sh
+./install-local-protocol.sh
+```
+
+It writes `composer-local-protocol.json` and its lock file, leaving `composer.json` untouched.
+
+## NetherNet extension
+
+NetherNet needs the native `ext-rtc` extension, which the PHP-Binaries runtimes include. To build it yourself on Linux for the PHP on your `PATH`:
+
+```sh
+bash build/install-rtc.sh
+```

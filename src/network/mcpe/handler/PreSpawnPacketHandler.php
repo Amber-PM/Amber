@@ -101,6 +101,7 @@ class PreSpawnPacketHandler extends PacketHandler{
 			$levelSettings->hasAchievementsDisabled = true;
 			$levelSettings->time = $world->getTime();
 			$levelSettings->eduEditionOffer = 0;
+			$levelSettings->hasEduFeaturesEnabled = $this->server->isEducationContentEnabled();
 			$levelSettings->rainLevel = 0; //TODO: implement these properly
 			$levelSettings->lightningLevel = 0;
 			$levelSettings->commandsEnabled = true;
@@ -110,7 +111,11 @@ class PreSpawnPacketHandler extends PacketHandler{
 			];
 			$levelSettings->experiments = new Experiments([], false);
 
-			if($protocolId >= ProtocolInfo::PROTOCOL_1_26_50){
+			$staticPackets = StaticPacketCache::getInstance();
+			if($protocolId >= ProtocolInfo::PROTOCOL_1_26_70){
+				$this->session->sendDataPacket($staticPackets->getJigsawStructures2670());
+				$this->session->sendDataPacket($staticPackets->getVoxelShapes2670());
+			}elseif($protocolId >= ProtocolInfo::PROTOCOL_1_26_50){
 				$this->session->sendDataPacket(self::jigsawStructureData());
 			}
 			$this->session->sendDataPacket(StartGamePacket::create(
@@ -140,7 +145,7 @@ class PreSpawnPacketHandler extends PacketHandler{
 				true,
 				null,
 				new ServerTelemetryData("", "", "", ""),
-				[],
+				$staticPackets->getDataDrivenBlockPalette($protocolId),
 				0,
 				$typeConverter->getItemTypeDictionary()->getEntries(),
 			));
@@ -151,10 +156,10 @@ class PreSpawnPacketHandler extends PacketHandler{
 			}
 
 			$this->session->getLogger()->debug("Sending actor identifiers");
-			$this->session->sendDataPacket(StaticPacketCache::getInstance()->getAvailableActorIdentifiers());
+			$this->session->sendDataPacket($staticPackets->getAvailableActorIdentifiers($protocolId));
 
 			$this->session->getLogger()->debug("Sending biome definitions");
-			$this->session->sendDataPacket(StaticPacketCache::getInstance()->getBiomeDefs($this->session->getProtocolId()));
+			$this->session->sendDataPacket($staticPackets->getBiomeDefs($protocolId));
 
 			$this->session->getLogger()->debug("Sending camera presets");
 			$this->session->sendDataPacket(CameraPresetRegistry::getInstance()->getPresetsPacket($this->session->getProtocolId()));
@@ -204,7 +209,7 @@ class PreSpawnPacketHandler extends PacketHandler{
 	 * WaterdogPE (and other proxies) fast-forward the client through the spawn sequence on a
 	 * server-to-server transfer, so the client can send SetLocalPlayerAsInitialized while we are
 	 * still in the pre-spawn phase (before terrain is ready). Record it so notifyTerrainReady()
-	 * completes the spawn instead of waiting forever for a response that already arrived — otherwise
+	 * completes the spawn instead of waiting forever for a response that already arrived â€” otherwise
 	 * the spawn deadlocks and PlayerJoinEvent never fires (no scoreboard/chat/join handling).
 	 */
 	public function handleSetLocalPlayerAsInitialized(SetLocalPlayerAsInitializedPacket $packet) : bool{

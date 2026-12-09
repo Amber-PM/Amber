@@ -71,12 +71,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/Amber-PM/NetherNet.git",
-                "reference": "35414c5726d587d12824d8645e469063fc733ffb"
+                "reference": "913eaa3b05569b444b99b5f313b30adec9b8372b"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Amber-PM/NetherNet/zipball/35414c5726d587d12824d8645e469063fc733ffb",
-                "reference": "35414c5726d587d12824d8645e469063fc733ffb",
+                "url": "https://api.github.com/repos/Amber-PM/NetherNet/zipball/913eaa3b05569b444b99b5f313b30adec9b8372b",
+                "reference": "913eaa3b05569b444b99b5f313b30adec9b8372b",
                 "shasum": ""
             },
             "require": {
@@ -133,7 +133,7 @@
                 "source": "https://github.com/Amber-PM/NetherNet/tree/main",
                 "issues": "https://github.com/Amber-PM/NetherNet/issues"
             },
-            "time": "2026-11-25T01:34:23+00:00"
+            "time": "2026-12-08T11:14:40+00:00"
         },
         {
             "name": "brick/math",
@@ -946,12 +946,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/Amber-PM/BedrockData.git",
-                "reference": "c62461647b95abb3b8bea5ee773278113c7e7986"
+                "reference": "af6cda0c86d4488fd871c85fe40e5f46bd92732b"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Amber-PM/BedrockData/zipball/c62461647b95abb3b8bea5ee773278113c7e7986",
-                "reference": "c62461647b95abb3b8bea5ee773278113c7e7986",
+                "url": "https://api.github.com/repos/Amber-PM/BedrockData/zipball/af6cda0c86d4488fd871c85fe40e5f46bd92732b",
+                "reference": "af6cda0c86d4488fd871c85fe40e5f46bd92732b",
                 "shasum": ""
             },
             "default-branch": true,
@@ -964,7 +964,7 @@
                 "source": "https://github.com/Amber-PM/BedrockData/tree/main",
                 "issues": "https://github.com/Amber-PM/BedrockData/issues"
             },
-            "time": "2026-10-27T09:37:27+00:00"
+            "time": "2026-12-08T11:22:33+00:00"
         },
         {
             "name": "vapebw/bedrock-protocol",
@@ -972,12 +972,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/Amber-PM/BedrockProtocol.git",
-                "reference": "4ae2f97479d02b79b998039ac96bde1ae6ae26f0"
+                "reference": "97ae0f335639cf81af7c559bcd524394da364d97"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Amber-PM/BedrockProtocol/zipball/4ae2f97479d02b79b998039ac96bde1ae6ae26f0",
-                "reference": "4ae2f97479d02b79b998039ac96bde1ae6ae26f0",
+                "url": "https://api.github.com/repos/Amber-PM/BedrockProtocol/zipball/97ae0f335639cf81af7c559bcd524394da364d97",
+                "reference": "97ae0f335639cf81af7c559bcd524394da364d97",
                 "shasum": ""
             },
             "require": {
@@ -1025,7 +1025,7 @@
                 "source": "https://github.com/Amber-PM/BedrockProtocol/tree/main",
                 "issues": "https://github.com/Amber-PM/BedrockProtocol/issues"
             },
-            "time": "2026-10-27T09:36:04+00:00"
+            "time": "2026-12-09T08:35:10+00:00"
         }
     ],
     "packages-dev": [
