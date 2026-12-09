@@ -53,6 +53,13 @@ final class CommandOverloadTest extends TestCase{
 		self::assertSame([2, "x"], $this->dispatch($overload, ["2"]));
 	}
 
+	public function testOmittedGreedyParameterKeepsItsDefault() : void{
+		$overload = new CommandOverload(fn(CommandSender $sender, string $reason = "none") => $reason, null, ["reason" => new GreedyStringArgumentParser()]);
+
+		self::assertSame("none", $this->dispatch($overload, []));
+		self::assertSame("a b", $this->dispatch($overload, ["a", "b"]));
+	}
+
 	/**
 	 * @return string[][][]
 	 */
