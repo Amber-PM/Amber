@@ -865,7 +865,7 @@ class World implements ChunkManager{
 
 		NetworkBroadcastUtils::broadcastPackets($players, [$pk]);
 
-		$remover = function() use ($pos, $networkId, &$chunkHash) : void{
+		$remover = function() use (&$pos, $networkId, &$chunkHash) : void{
 			unset($this->activeShapes[$chunkHash][$networkId]);
 			if(empty($this->activeShapes[$chunkHash])){
 				unset($this->activeShapes[$chunkHash]);
@@ -906,7 +906,7 @@ class World implements ChunkManager{
 
 	public function addTemporaryShape(Vector3 $pos, Shape $shape, int $durationTicks, ?array $players = null) : ShapeHandle{
 		$handle = $this->addShape($pos, new TemporaryShape($shape, $durationTicks / 20.0), $players);
-		$targetTick = $this->server->getTick() + $durationTicks;
+		$targetTick = $this->server->getTick() + max(1, $durationTicks);
 		$this->temporaryShapeTimers[$targetTick][] = $handle;
 		return $handle;
 	}
