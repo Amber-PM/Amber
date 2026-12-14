@@ -1811,50 +1811,49 @@ class World implements ChunkManager{
 		}
 
 		$collides = [];
-
 		$collisionInfo = $this->blockStateRegistry->collisionInfo;
-		if($targetFirst){
-			for($z = $minZ; $z <= $maxZ; ++$z){
-				$zOverflow = $z === $minZ || $z === $maxZ;
-				for($x = $minX; $x <= $maxX; ++$x){
-					$zxOverflow = $zOverflow || $x === $minX || $x === $maxX;
-					for($y = $minY; $y <= $maxY; ++$y){
-						$overflow = $zxOverflow || $y < $minY + $paddingY || $y > $maxY - $paddingY;
+		$lowY = $minY + $paddingY;
+		$highY = $maxY - $paddingY;
+		// cells outside the world never collide, the overflow ring keeps the unclamped bounds
+		$startY = max($minY, $this->minY);
+		$endY = min($maxY, $this->maxY - 1);
 
-						$stateCollisionInfo = $this->getBlockCollisionInfo($x, $y, $z, $collisionInfo);
-						if($overflow ?
-							$stateCollisionInfo === RuntimeBlockStateRegistry::COLLISION_MAY_OVERFLOW && $this->getBlockAt($x, $y, $z)->collidesWithBB($bb) :
-							match ($stateCollisionInfo) {
-								RuntimeBlockStateRegistry::COLLISION_CUBE => true,
-								RuntimeBlockStateRegistry::COLLISION_NONE => false,
-								default => $this->getBlockAt($x, $y, $z)->collidesWithBB($bb)
-							}
-						){
+		for($z = $minZ; $z <= $maxZ; ++$z){
+			if($z > Limits::INT32_MAX || $z < Limits::INT32_MIN){
+				continue;
+			}
+			$zOverflow = $z === $minZ || $z === $maxZ;
+			$localZ = $z & SubChunk::COORD_MASK;
+			for($x = $minX; $x <= $maxX; ++$x){
+				if($x > Limits::INT32_MAX || $x < Limits::INT32_MIN){
+					continue;
+				}
+				$chunk = $this->chunks[World::chunkHash($x >> Chunk::COORD_BIT_SIZE, $z >> Chunk::COORD_BIT_SIZE)] ?? null;
+				if($chunk === null){
+					continue;
+				}
+				$zxOverflow = $zOverflow || $x === $minX || $x === $maxX;
+				$localX = $x & SubChunk::COORD_MASK;
+				$subChunkY = PHP_INT_MIN;
+				$subChunk = null;
+				for($y = $startY; $y <= $endY; ++$y){
+					if($y >> SubChunk::COORD_BIT_SIZE !== $subChunkY){
+						$subChunkY = $y >> SubChunk::COORD_BIT_SIZE;
+						$subChunk = $chunk->getSubChunk($subChunkY);
+					}
+					$stateCollisionInfo = $collisionInfo[$subChunk->getBlockStateId($localX, $y & SubChunk::COORD_MASK, $localZ)];
+					if($zxOverflow || $y < $lowY || $y > $highY ?
+						$stateCollisionInfo === RuntimeBlockStateRegistry::COLLISION_MAY_OVERFLOW && $this->getBlockAt($x, $y, $z)->collidesWithBB($bb) :
+						match ($stateCollisionInfo) {
+							RuntimeBlockStateRegistry::COLLISION_CUBE => true,
+							RuntimeBlockStateRegistry::COLLISION_NONE => false,
+							default => $this->getBlockAt($x, $y, $z)->collidesWithBB($bb)
+						}
+					){
+						if($targetFirst){
 							return [$this->getBlockAt($x, $y, $z)];
 						}
-					}
-				}
-			}
-		}else{
-			//TODO: duplicated code :( this way is better for performance though
-			for($z = $minZ; $z <= $maxZ; ++$z){
-				$zOverflow = $z === $minZ || $z === $maxZ;
-				for($x = $minX; $x <= $maxX; ++$x){
-					$zxOverflow = $zOverflow || $x === $minX || $x === $maxX;
-					for($y = $minY; $y <= $maxY; ++$y){
-						$overflow = $zxOverflow || $y < $minY + $paddingY || $y > $maxY - $paddingY;
-
-						$stateCollisionInfo = $this->getBlockCollisionInfo($x, $y, $z, $collisionInfo);
-						if($overflow ?
-							$stateCollisionInfo === RuntimeBlockStateRegistry::COLLISION_MAY_OVERFLOW && $this->getBlockAt($x, $y, $z)->collidesWithBB($bb) :
-							match ($stateCollisionInfo) {
-								RuntimeBlockStateRegistry::COLLISION_CUBE => true,
-								RuntimeBlockStateRegistry::COLLISION_NONE => false,
-								default => $this->getBlockAt($x, $y, $z)->collidesWithBB($bb)
-							}
-						){
-							$collides[] = $this->getBlockAt($x, $y, $z);
-						}
+						$collides[] = $this->getBlockAt($x, $y, $z);
 					}
 				}
 			}
