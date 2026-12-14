@@ -136,6 +136,8 @@ abstract class Living extends Entity{
 
 	private ?int $frostWalkerLevel = null;
 	private ?bool $wearsTickedArmor = null;
+	private int $armorBroadcastHolds = 0;
+	private bool $armorBroadcastPending = false;
 
 	/** @var array<class-string<Item>, bool> */
 	private static array $tickWornOverrides = [];
@@ -159,10 +161,13 @@ abstract class Living extends Entity{
 
 		$this->armorInventory = new ArmorInventory($this);
 		//TODO: load/save armor inventory contents
-		$this->armorInventory->getListeners()->add(CallbackInventoryListener::onAnyChange(fn() => NetworkBroadcastUtils::broadcastEntityEvent(
-			$this->getViewers(),
-			fn(EntityEventBroadcaster $broadcaster, array $recipients) => $broadcaster->onMobArmorChange($recipients, $this)
-		)));
+		$this->armorInventory->getListeners()->add(CallbackInventoryListener::onAnyChange(function() : void{
+			if($this->armorBroadcastHolds > 0){
+				$this->armorBroadcastPending = true;
+			}else{
+				$this->broadcastArmorChange();
+			}
+		}));
 		$this->armorInventory->getListeners()->add(new CallbackInventoryListener(
 			onSlotChange: function(Inventory $inventory, int $slot) : void{
 				if($slot === ArmorInventory::SLOT_FEET){
@@ -493,25 +498,34 @@ abstract class Living extends Entity{
 	 */
 	protected function applyPostDamageEffects(EntityDamageEvent $source) : void{
 		$this->setAbsorption(max(0, $this->getAbsorption() + $source->getModifier(EntityDamageEvent::MODIFIER_ABSORPTION)));
-		if($source->canBeReducedByArmor()){
-			$this->damageArmor($source->getBaseDamage());
-		}
 
-		if($source instanceof EntityDamageByEntityEvent && ($attacker = $source->getDamager()) !== null){
-			$damage = 0;
-			foreach($this->armorInventory->getContents() as $k => $item){
-				if($item instanceof Armor && ($thornsLevel = $item->getEnchantmentLevel(VanillaEnchantments::THORNS())) > 0){
-					if(mt_rand(0, 99) < $thornsLevel * 15){
-						$this->damageItem($item, 3);
-						$damage += ($thornsLevel > 10 ? $thornsLevel - 10 : 1 + mt_rand(0, 3));
-					}else{
-						$this->damageItem($item, 1); //thorns causes an extra +1 durability loss even if it didn't activate
-					}
-
-					$this->armorInventory->setItem($k, $item);
-				}
+		$damage = 0;
+		$this->holdArmorBroadcast();
+		try{
+			if($source->canBeReducedByArmor()){
+				$this->damageArmor($source->getBaseDamage());
 			}
 
+			$attacker = $source instanceof EntityDamageByEntityEvent ? $source->getDamager() : null;
+			if($attacker !== null){
+				foreach($this->armorInventory->getContents() as $k => $item){
+					if($item instanceof Armor && ($thornsLevel = $item->getEnchantmentLevel(VanillaEnchantments::THORNS())) > 0){
+						if(mt_rand(0, 99) < $thornsLevel * 15){
+							$this->damageItem($item, 3);
+							$damage += ($thornsLevel > 10 ? $thornsLevel - 10 : 1 + mt_rand(0, 3));
+						}else{
+							$this->damageItem($item, 1); //thorns causes an extra +1 durability loss even if it didn't activate
+						}
+
+						$this->armorInventory->setItem($k, $item);
+					}
+				}
+			}
+		}finally{
+			$this->releaseArmorBroadcast();
+		}
+
+		if($attacker !== null){
 			if($damage > 0){
 				$attacker->attack(new EntityDamageByEntityEvent($this, $attacker, EntityDamageEvent::CAUSE_MAGIC, $damage));
 			}
@@ -534,16 +548,39 @@ abstract class Living extends Entity{
 	public function damageArmor(float $damage) : void{
 		$durabilityRemoved = (int) max(floor($damage / 4), 1);
 
-		$armor = $this->armorInventory->getContents();
-		foreach($armor as $slotId => $item){
-			if($item instanceof Armor && $item->takesDamageFromAttack()){
-				$oldItem = clone $item;
-				$this->damageItem($item, $durabilityRemoved);
-				if(!$item->equalsExact($oldItem)){
-					$this->armorInventory->setItem($slotId, $item);
+		$this->holdArmorBroadcast();
+		try{
+			foreach($this->armorInventory->getContents() as $slotId => $item){
+				if($item instanceof Armor && $item->takesDamageFromAttack()){
+					$oldItem = clone $item;
+					$this->damageItem($item, $durabilityRemoved);
+					if(!$item->equalsExact($oldItem)){
+						$this->armorInventory->setItem($slotId, $item);
+					}
 				}
 			}
+		}finally{
+			$this->releaseArmorBroadcast();
 		}
+	}
+
+	// armor changes inside a hold go out as one MobArmorEquipment broadcast
+	private function holdArmorBroadcast() : void{
+		++$this->armorBroadcastHolds;
+	}
+
+	private function releaseArmorBroadcast() : void{
+		if(--$this->armorBroadcastHolds === 0 && $this->armorBroadcastPending){
+			$this->armorBroadcastPending = false;
+			$this->broadcastArmorChange();
+		}
+	}
+
+	private function broadcastArmorChange() : void{
+		NetworkBroadcastUtils::broadcastEntityEvent(
+			$this->getViewers(),
+			fn(EntityEventBroadcaster $broadcaster, array $recipients) => $broadcaster->onMobArmorChange($recipients, $this)
+		);
 	}
 
 	private function damageItem(Durable $item, int $durabilityRemoved) : void{

@@ -26,6 +26,8 @@ namespace pocketmine\entity;
 use PHPUnit\Framework\TestCase;
 use pocketmine\entity\effect\EffectManager;
 use pocketmine\entity\effect\VanillaEffects;
+use pocketmine\event\entity\EntityDamageByEntityEvent;
+use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\inventory\ArmorInventory;
 use pocketmine\inventory\CallbackInventoryListener;
 use pocketmine\inventory\PlayerEnderInventory;
@@ -33,13 +35,17 @@ use pocketmine\inventory\PlayerInventory;
 use pocketmine\inventory\PlayerOffHandInventory;
 use pocketmine\item\enchantment\EnchantmentInstance;
 use pocketmine\item\enchantment\VanillaEnchantments;
+use pocketmine\item\Durable;
 use pocketmine\item\Item;
 use pocketmine\item\ItemIdentifier;
 use pocketmine\item\ItemTypeIds;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\Vector3;
 use pocketmine\nbt\tag\CompoundTag;
+use pocketmine\network\mcpe\EntityEventBroadcaster;
+use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataCollection;
+use pocketmine\player\Player;
 use PHPUnit\Framework\MockObject\MockObject;
 use pocketmine\timings\Timings;
 use pocketmine\world\World;
@@ -47,6 +53,7 @@ use pocketmine\world\WorldManager;
 use ReflectionMethod;
 use ReflectionProperty;
 use function array_key_exists;
+use function mt_srand;
 
 final class ArmorTickSyncTest extends TestCase{
 
@@ -106,6 +113,26 @@ final class ArmorTickSyncTest extends TestCase{
 		}
 	}
 
+	private function countBroadcasts(Human&MockObject $human) : \stdClass{
+		$counter = new \stdClass();
+		$counter->n = 0;
+		$broadcaster = $this->createMock(EntityEventBroadcaster::class);
+		$broadcaster->method("onMobArmorChange")->willReturnCallback(function(array $recipients, Living $mob) use ($counter, $human) : void{
+			self::assertSame($human, $mob);
+			++$counter->n;
+		});
+		$session = $this->createMock(NetworkSession::class);
+		$session->method("getEntityEventBroadcaster")->willReturn($broadcaster);
+		$viewer = new class extends Player{
+			public function __construct(){}
+
+			public function __destruct(){}
+		};
+		(new ReflectionProperty(Player::class, "networkSession"))->setValue($viewer, $session);
+		$human->method("getViewers")->willReturn([1 => $viewer]);
+		return $counter;
+	}
+
 	private function countChanges(Human $human) : \stdClass{
 		$counter = new \stdClass();
 		$counter->n = 0;
@@ -113,6 +140,89 @@ final class ArmorTickSyncTest extends TestCase{
 			++$counter->n;
 		}));
 		return $counter;
+	}
+
+	public function testDamageArmorBroadcastsOnceAndKeepsSlotNotifications() : void{
+		$human = $this->human();
+		$this->wearFullSet($human);
+		$broadcasts = $this->countBroadcasts($human);
+		$changes = $this->countChanges($human);
+		$human->damageArmor(8.0);
+		self::assertSame(1, $broadcasts->n);
+		self::assertSame(4, $changes->n);
+		foreach($human->getArmorInventory()->getContents() as $item){
+			self::assertSame(2, $item instanceof Durable ? $item->getDamage() : -1);
+		}
+	}
+
+	public function testUnchangedArmorDoesNotBroadcast() : void{
+		$human = $this->human();
+		$broadcasts = $this->countBroadcasts($human);
+		$human->damageArmor(8.0);
+		self::assertSame(0, $broadcasts->n);
+	}
+
+	public function testSingleSetItemStillBroadcastsImmediately() : void{
+		$human = $this->human();
+		$broadcasts = $this->countBroadcasts($human);
+		$human->getArmorInventory()->setHelmet(VanillaItems::IRON_HELMET());
+		self::assertSame(1, $broadcasts->n);
+		$human->getArmorInventory()->setBoots(VanillaItems::IRON_BOOTS());
+		self::assertSame(2, $broadcasts->n);
+	}
+
+	public function testMeleeHitAgainstThornsArmorBroadcastsBeforeRetaliation() : void{
+		mt_srand(1);
+		$defender = $this->human();
+		$attacker = $this->human(["attack"]);
+		$this->wearFullSet($defender, new EnchantmentInstance(VanillaEnchantments::THORNS(), 3));
+		$broadcasts = $this->countBroadcasts($defender);
+		$changes = $this->countChanges($defender);
+		$attacker->method("attack")->willReturnCallback(function() use ($broadcasts) : void{
+			self::assertSame(1, $broadcasts->n);
+		});
+		$event = new EntityDamageByEntityEvent($attacker, $defender, EntityDamageEvent::CAUSE_ENTITY_ATTACK, 4.0);
+		(new ReflectionMethod(Living::class, "applyPostDamageEffects"))->invoke($defender, $event);
+		self::assertSame(1, $broadcasts->n);
+		self::assertSame(8, $changes->n);
+	}
+
+	public function testAttackerRemovedDuringArmorDamageDoesNotReceiveThorns() : void{
+		mt_srand(1);
+		$defender = $this->human();
+		$attacker = $this->human(["attack"]);
+		$this->wearFullSet($defender, new EnchantmentInstance(VanillaEnchantments::THORNS(), 3));
+		$attacker->expects(self::never())->method("attack");
+		$changes = $this->countChanges($defender);
+		$defender->getArmorInventory()->getListeners()->add(CallbackInventoryListener::onAnyChange(function() use ($attacker) : void{
+			unset(self::$entities[$attacker->getId()]);
+		}));
+		$event = new EntityDamageByEntityEvent($attacker, $defender, EntityDamageEvent::CAUSE_ENTITY_ATTACK, 4.0);
+		(new ReflectionMethod(Living::class, "applyPostDamageEffects"))->invoke($defender, $event);
+		self::assertNull($event->getDamager());
+		self::assertSame(4, $changes->n);
+		foreach($defender->getArmorInventory()->getContents() as $item){
+			self::assertSame(1, $item instanceof Durable ? $item->getDamage() : -1);
+		}
+	}
+
+	public function testHoldIsReleasedWhenAListenerThrows() : void{
+		$human = $this->human();
+		$this->wearFullSet($human);
+		$broadcasts = $this->countBroadcasts($human);
+		$listener = CallbackInventoryListener::onAnyChange(function() : void{
+			throw new \RuntimeException("listener failure");
+		});
+		$human->getArmorInventory()->getListeners()->add($listener);
+		try{
+			$human->damageArmor(8.0);
+			self::fail("expected listener failure");
+		}catch(\RuntimeException){
+		}
+		$human->getArmorInventory()->getListeners()->remove($listener);
+		self::assertSame(1, $broadcasts->n);
+		$human->getArmorInventory()->setHelmet(VanillaItems::IRON_HELMET());
+		self::assertSame(2, $broadcasts->n);
 	}
 
 	public function testCustomTickedArmorIsDetectedAndApplied() : void{
