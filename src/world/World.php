@@ -2323,9 +2323,10 @@ class World implements ChunkManager{
 		}
 
 		if($addToCache && $relativeBlockHash !== null){
+			$replaced = isset($this->blockCache[$chunkHash][$relativeBlockHash]);
 			$this->blockCache[$chunkHash][$relativeBlockHash] = $block;
 
-			if(++$this->blockCacheSize >= self::BLOCK_CACHE_SIZE_CAP){
+			if(!$replaced && ++$this->blockCacheSize >= self::BLOCK_CACHE_SIZE_CAP){
 				$this->trimBlockCache();
 			}
 		}
