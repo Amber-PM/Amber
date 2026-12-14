@@ -35,6 +35,8 @@ use pocketmine\utils\Utils;
 class DataPacketSendEvent extends ServerEvent implements Cancellable{
 	use CancellableTrait;
 
+	private bool $packetsReplaced = false;
+
 	/**
 	 * @param NetworkSession[]    $targets
 	 * @param ClientboundPacket[] $packets
@@ -51,6 +53,7 @@ class DataPacketSendEvent extends ServerEvent implements Cancellable{
 		return $this->targets;
 	}
 
+	// call setPackets() to apply changes to cached login packets
 	/**
 	 * @return ClientboundPacket[]
 	 */
@@ -64,5 +67,11 @@ class DataPacketSendEvent extends ServerEvent implements Cancellable{
 	public function setPackets(array $packets) : void{
 		Utils::validateArrayValueType($packets, function(ClientboundPacket $_) : void{});
 		$this->packets = $packets;
+		$this->packetsReplaced = true;
+	}
+
+	/** @internal */
+	public function werePacketsReplaced() : bool{
+		return $this->packetsReplaced;
 	}
 }

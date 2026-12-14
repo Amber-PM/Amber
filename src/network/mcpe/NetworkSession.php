@@ -43,6 +43,7 @@ use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\StringTag;
 use pocketmine\network\FilterNoisyPacketException;
 use pocketmine\network\mcpe\cache\ChunkCache;
+use pocketmine\network\mcpe\cache\EncodedPacketCache;
 use pocketmine\network\mcpe\compression\CompressBatchPromise;
 use pocketmine\network\mcpe\compression\Compressor;
 use pocketmine\network\mcpe\compression\DecompressionException;
@@ -647,7 +648,7 @@ class NetworkSession{
 	/**
 	 * @phpstan-param PromiseResolver<true>|null $ackReceiptResolver
 	 */
-	private function sendDataPacketInternal(ClientboundPacket $packet, bool $immediate, ?PromiseResolver $ackReceiptResolver, ?LocalSendCompletion $localCompletion = null) : bool{
+	private function sendDataPacketInternal(ClientboundPacket $packet, bool $immediate, ?PromiseResolver $ackReceiptResolver, ?LocalSendCompletion $localCompletion = null, bool $cacheEncoding = false) : bool{
 		if(!$this->connected){
 			return false;
 		}
@@ -659,13 +660,19 @@ class NetworkSession{
 		$timings = Timings::getSendDataPacketTimings($packet);
 		$timings->startTiming();
 		try{
+			$eventPacket = $packet;
 			if(DataPacketSendEvent::hasHandlers()){
-				$ev = new DataPacketSendEvent([$this], [$packet]);
+				// isolate shared login packets from event handlers
+				if($cacheEncoding){
+					$eventPacket = clone $packet;
+				}
+				$ev = new DataPacketSendEvent([$this], [$eventPacket]);
 				$ev->call();
 				if($ev->isCancelled()){
 					return false;
 				}
 				$packets = $ev->getPackets();
+				$cacheEncoding = $cacheEncoding && !$ev->werePacketsReplaced();
 			}else{
 				$packets = [$packet];
 			}
@@ -678,6 +685,10 @@ class NetworkSession{
 			}
 			$writer = new ByteBufferWriter();
 			foreach($packets as $evPacket){
+				if($cacheEncoding && $evPacket === $eventPacket){
+					$this->addToSendBuffer(EncodedPacketCache::encode($writer, $this->getProtocolId(), $packet));
+					continue;
+				}
 				$writer->clear(); //memory reuse let's gooooo
 				$this->addToSendBuffer(self::encodePacketTimed($writer, $this->getProtocolId(), $evPacket));
 			}
@@ -694,6 +705,14 @@ class NetworkSession{
 
 	public function sendDataPacket(ClientboundPacket $packet, bool $immediate = false) : bool{
 		return $this->sendDataPacketInternal($packet, $immediate, null);
+	}
+
+	/**
+	 * @internal
+	 * @see EncodedPacketCache
+	 */
+	public function sendStaticDataPacket(ClientboundPacket $packet) : bool{
+		return $this->sendDataPacketInternal($packet, false, null, cacheEncoding: true);
 	}
 
 	/**
