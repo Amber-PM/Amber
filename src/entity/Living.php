@@ -135,6 +135,10 @@ abstract class Living extends Entity{
 	protected bool $swimming = false;
 
 	private ?int $frostWalkerLevel = null;
+	private ?bool $wearsTickedArmor = null;
+
+	/** @var array<class-string<Item>, bool> */
+	private static array $tickWornOverrides = [];
 
 	protected function getInitialDragMultiplier() : float{ return 0.02; }
 
@@ -164,8 +168,12 @@ abstract class Living extends Entity{
 				if($slot === ArmorInventory::SLOT_FEET){
 					$this->frostWalkerLevel = null;
 				}
+				$this->wearsTickedArmor = null;
 			},
-			onContentChange: function() : void{ $this->frostWalkerLevel = null; }
+			onContentChange: function() : void{
+				$this->frostWalkerLevel = null;
+				$this->wearsTickedArmor = null;
+			}
 		));
 
 		$health = $this->getMaxHealth();
@@ -711,12 +719,14 @@ abstract class Living extends Entity{
 				$hasUpdate = true;
 			}
 
-			foreach($this->armorInventory->getContents() as $index => $item){
-				$oldItem = clone $item;
-				if($item->onTickWorn($this)){
-					$hasUpdate = true;
-					if(!$item->equalsExact($oldItem)){
-						$this->armorInventory->setItem($index, $item);
+			if($this->wearsTickedArmor ??= $this->computeWearsTickedArmor()){
+				foreach($this->armorInventory->getContents() as $index => $item){
+					$oldItem = clone $item;
+					if($item->onTickWorn($this)){
+						$hasUpdate = true;
+						if(!$item->equalsExact($oldItem)){
+							$this->armorInventory->setItem($index, $item);
+						}
 					}
 				}
 			}
@@ -777,6 +787,15 @@ abstract class Living extends Entity{
 				$world->setBlockAt($x, $y, $z, $targetBlock);
 			}
 		}
+	}
+
+	private function computeWearsTickedArmor() : bool{
+		foreach($this->armorInventory->getContents() as $item){
+			if(self::$tickWornOverrides[$item::class] ??= (new \ReflectionMethod($item, "onTickWorn"))->getDeclaringClass()->getName() !== Item::class){
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public function getFrostWalkerLevel() : int{
