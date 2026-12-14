@@ -160,6 +160,17 @@ final class NetherNetConfigTest extends TestCase{
 		self::assertSame(4096, $limits->maxReceiveQueueMessages);
 	}
 
+	public function testPollBudgetsHoldEveryConnectionAndStayBounded() : void{
+		foreach([1 => [512, 8388608], 128 => [512, 8388608], 300 => [1200, 19660800], 1024 => [4096, 67108864]] as $connections => [$messages, $bytes]){
+			$config = NetherNetConfig::fromArray(['max-connections' => $connections, 'max-per-ip' => 1, 'max-pending-negotiations' => 1], sys_get_temp_dir()) ?? self::fail('NetherNet disabled');
+			$limits = $config->createTransportConfig();
+			self::assertSame([$messages, $bytes], [$limits->globalPollMessages, $limits->globalPollBytes], "max-connections $connections");
+			self::assertGreaterThanOrEqual(2 * $connections, $limits->globalPollMessages);
+			// the per-peer cap is untouched
+			self::assertSame((new \amber\nethernet\TransportConfig())->peerPollMessages, $limits->peerPollMessages);
+		}
+	}
+
 	public function testAddressStunProxyAndLimitKeysAreApplied() : void{
 		$config = NetherNetConfig::fromArray([
 			'advertised-address' => ['203.0.113.7', '198.51.100.9:31000:20000'], 'stun-server' => 'stun.example.com:19302',

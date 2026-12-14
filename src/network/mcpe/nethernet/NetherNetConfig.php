@@ -37,6 +37,12 @@ use pocketmine\utils\TextFormat;
 use Symfony\Component\Filesystem\Path;
 
 final class NetherNetConfig{
+	// keep library defaults for small servers and budget for configured capacity
+	private const POLL_MESSAGES_FLOOR = 512;
+	private const POLL_MESSAGES_PER_CONNECTION = 4;
+	private const POLL_BYTES_FLOOR = 8 * 1024 * 1024;
+	private const POLL_BYTES_PER_CONNECTION = 64 * 1024;
+
 	/** @param array<string, mixed> $settings */
 	private function __construct(private array $settings, private string $dataPath){}
 
@@ -186,7 +192,10 @@ final class NetherNetConfig{
 			maxHttpConnections: $this->settings['max-http-connections'], maxHttpConnectionsPerIp: $this->settings['max-http-connections-per-ip'],
 			httpHeaderTimeoutSeconds: $this->settings['http-header-timeout'], signalingTimeoutSeconds: $this->settings['signaling-timeout'], connectTimeoutSeconds: $this->settings['connect-timeout'],
 			// clients send about 20 messages a second so 256 lasted under 13 seconds of a stalled main thread
-			maxReceiveQueueMessages: $this->settings['max-receive-queue-messages']
+			maxReceiveQueueMessages: $this->settings['max-receive-queue-messages'],
+			// a playing client needs a frame each way per tick, chunk sending adds a few more
+			globalPollMessages: max(self::POLL_MESSAGES_FLOOR, $this->settings['max-connections'] * self::POLL_MESSAGES_PER_CONNECTION),
+			globalPollBytes: max(self::POLL_BYTES_FLOOR, $this->settings['max-connections'] * self::POLL_BYTES_PER_CONNECTION)
 		);
 	}
 
