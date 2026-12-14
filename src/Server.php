@@ -247,6 +247,7 @@ class Server{
 	private UpdateChecker $updater;
 
 	private AsyncPool $asyncPool;
+	private AsyncPool $networkCompressionPool;
 
 	/** Counts the ticks since the server start */
 	private int $tickCounter = 0;
@@ -501,6 +502,43 @@ class Server{
 
 	public function getAsyncPool() : AsyncPool{
 		return $this->asyncPool;
+	}
+
+	/**
+	 * @internal
+	 */
+	public function getNetworkCompressionPool() : AsyncPool{
+		return $this->networkCompressionPool;
+	}
+
+	private function registerAsyncPoolTimings(AsyncPool $pool) : void{
+		$pool->addWorkerStartHook(function(int $i) use ($pool) : void{
+			if(TimingsHandler::isEnabled()){
+				$pool->submitTaskToWorker(TimingsControlTask::setEnabled(true), $i);
+			}
+		});
+		TimingsHandler::getToggleCallbacks()->add(function(bool $enable) use ($pool) : void{
+			foreach($pool->getRunningWorkers() as $workerId){
+				$pool->submitTaskToWorker(TimingsControlTask::setEnabled($enable), $workerId);
+			}
+		});
+		TimingsHandler::getReloadCallbacks()->add(function() use ($pool) : void{
+			foreach($pool->getRunningWorkers() as $workerId){
+				$pool->submitTaskToWorker(TimingsControlTask::reload(), $workerId);
+			}
+		});
+		TimingsHandler::getCollectCallbacks()->add(function() use ($pool) : array{
+			$promises = [];
+			foreach($pool->getRunningWorkers() as $workerId){
+				/** @phpstan-var PromiseResolver<list<string>> $resolver */
+				$resolver = new PromiseResolver();
+				$pool->submitTaskToWorker(new TimingsCollectionTask($resolver), $workerId);
+
+				$promises[] = $resolver->getPromise();
+			}
+
+			return $promises;
+		});
 	}
 
 	public function getTick() : int{
@@ -997,34 +1035,9 @@ class Server{
 			TimingsHandler::setEnabled($this->configGroup->getPropertyBool(Yml::SETTINGS_ENABLE_PROFILING, false));
 			$this->profilingTickRate = $this->configGroup->getPropertyInt(Yml::SETTINGS_PROFILE_REPORT_TRIGGER, self::TARGET_TICKS_PER_SECOND);
 
-			$this->asyncPool = new AsyncPool($poolSize, max(-1, $this->configGroup->getPropertyInt(Yml::MEMORY_ASYNC_WORKER_HARD_LIMIT, 256)), $this->autoloader, $this->logger, $this->tickSleeper);
-			$this->asyncPool->addWorkerStartHook(function(int $i) : void{
-				if(TimingsHandler::isEnabled()){
-					$this->asyncPool->submitTaskToWorker(TimingsControlTask::setEnabled(true), $i);
-				}
-			});
-			TimingsHandler::getToggleCallbacks()->add(function(bool $enable) : void{
-				foreach($this->asyncPool->getRunningWorkers() as $workerId){
-					$this->asyncPool->submitTaskToWorker(TimingsControlTask::setEnabled($enable), $workerId);
-				}
-			});
-			TimingsHandler::getReloadCallbacks()->add(function() : void{
-				foreach($this->asyncPool->getRunningWorkers() as $workerId){
-					$this->asyncPool->submitTaskToWorker(TimingsControlTask::reload(), $workerId);
-				}
-			});
-			TimingsHandler::getCollectCallbacks()->add(function() : array{
-				$promises = [];
-				foreach($this->asyncPool->getRunningWorkers() as $workerId){
-					/** @phpstan-var PromiseResolver<list<string>> $resolver */
-					$resolver = new PromiseResolver();
-					$this->asyncPool->submitTaskToWorker(new TimingsCollectionTask($resolver), $workerId);
-
-					$promises[] = $resolver->getPromise();
-				}
-
-				return $promises;
-			});
+			$workerMemoryLimit = max(-1, $this->configGroup->getPropertyInt(Yml::MEMORY_ASYNC_WORKER_HARD_LIMIT, 256));
+			$this->asyncPool = new AsyncPool($poolSize, $workerMemoryLimit, $this->autoloader, $this->logger, $this->tickSleeper);
+			$this->registerAsyncPoolTimings($this->asyncPool);
 
 			$netCompressionThreshold = -1;
 			if($this->configGroup->getPropertyInt(Yml::NETWORK_BATCH_THRESHOLD, 256) >= 0){
@@ -1061,6 +1074,10 @@ class Server{
 				$this->configGroup->getPropertyInt(Yml::NETWORK_ASYNC_COMPRESSION_THRESHOLD, self::DEFAULT_ASYNC_COMPRESSION_THRESHOLD),
 				$netCompressionThreshold ?? self::DEFAULT_ASYNC_COMPRESSION_THRESHOLD
 			);
+			// generation on the shared pool must not hold back session send queues
+			// the worker only starts on first use, login still forces async with async compression off
+			$this->networkCompressionPool = new AsyncPool(1, $workerMemoryLimit, $this->autoloader, $this->logger, $this->tickSleeper);
+			$this->registerAsyncPoolTimings($this->networkCompressionPool);
 
 			EncryptionContext::$ENABLED = $this->configGroup->getPropertyBool(Yml::NETWORK_ENABLE_ENCRYPTION, true);
 
@@ -1621,7 +1638,7 @@ class Server{
 				if(!$sync && strlen($buffer) >= $this->networkCompressionAsyncThreshold){
 					$promise = new CompressBatchPromise();
 					$task = new CompressBatchTask($buffer, $promise, $compressor, $protocolId);
-					$this->asyncPool->submitTask($task);
+					$this->networkCompressionPool->submitTask($task);
 					return $promise;
 				}
 
@@ -1735,6 +1752,10 @@ class Server{
 			$this->logger->debug("Removing event handlers");
 			HandlerListManager::global()->unregisterAll();
 
+			if(isset($this->networkCompressionPool)){
+				$this->logger->debug("Shutting down network compression worker pool");
+				$this->networkCompressionPool->shutdown();
+			}
 			if(isset($this->asyncPool)){
 				$this->logger->debug("Shutting down async task worker pool");
 				$this->asyncPool->shutdown();
@@ -2071,6 +2092,7 @@ class Server{
 
 		Timings::$schedulerAsync->startTiming();
 		$this->asyncPool->collectTasks();
+		$this->networkCompressionPool->collectTasks();
 		Timings::$schedulerAsync->stopTiming();
 
 		$this->worldManager->tick($this->tickCounter);
