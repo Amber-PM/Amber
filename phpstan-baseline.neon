@@ -1,0 +1,211 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^If condition is always true\.$#'
+			identifier: if.alwaysTrue
+			count: 1
+			path: src/block/Piston.php
+
+		-
+			message: '#^Match expression does not handle remaining values\: int\<min, \-1\>\|int\<6, max\>$#'
+			identifier: match.unhandled
+			count: 1
+			path: src/block/Piston.php
+
+		-
+			message: '#^Match expression does not handle remaining values\: int\<min, \-1\>\|int\<6, max\>$#'
+			identifier: match.unhandled
+			count: 1
+			path: src/block/PistonHead.php
+
+		-
+			message: '#^Match expression does not handle remaining values\: int\<min, \-1\>\|int\<6, max\>$#'
+			identifier: match.unhandled
+			count: 1
+			path: src/block/piston/PistonEntityMovement.php
+
+		-
+			message: '#^Elseif condition is always false\.$#'
+			identifier: elseif.alwaysFalse
+			count: 1
+			path: src/block/piston/PistonStructureCalculator.php
+
+		-
+			message: '#^Constant pocketmine\\block\\tile\\MobHead\:\:TAG_MOUTH_MOVING is unused\.$#'
+			identifier: classConstant.unused
+			count: 1
+			path: src/block/tile/MobHead.php
+
+		-
+			message: '#^Constant pocketmine\\block\\tile\\MobHead\:\:TAG_MOUTH_TICK_COUNT is unused\.$#'
+			identifier: classConstant.unused
+			count: 1
+			path: src/block/tile/MobHead.php
+
+		-
+			message: '#^Result of && is always false\.$#'
+			identifier: booleanAnd.alwaysFalse
+			count: 1
+			path: src/command/defaults/WorldCommand.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between null and null will always evaluate to false\.$#'
+			identifier: notIdentical.alwaysFalse
+			count: 1
+			path: src/command/defaults/WorldCommand.php
+
+		-
+			message: '#^Offset ''name'' on \*NEVER\* in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: src/crafting/json/ItemStackData.php
+
+		-
+			message: '#^Parameter \#1 \$faces of method pocketmine\\block\\Vine\:\:setFaces\(\) expects list\<2\|3\|4\|5\>, array\<int\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/data/bedrock/block/convert/VanillaBlockMappings.php
+
+		-
+			message: '#^Right side of \|\| is always false\.$#'
+			identifier: booleanOr.rightAlwaysFalse
+			count: 1
+			path: src/entity/object/ArmorStand.php
+
+		-
+			message: '#^Property pocketmine\\inventory\\SimpleInventory\:\:\$slots \(SplFixedArray\<pocketmine\\item\\Item\|null\>\) does not accept SplFixedArray\<pocketmine\\item\\Item\|null\>\.$#'
+			identifier: assign.propertyType
+			count: 4
+			path: src/inventory/SimpleInventory.php
+
+		-
+			message: '#^Parameter &\$haveItems @param\-out type of method pocketmine\\inventory\\transaction\\InventoryTransaction\:\:matchItems\(\) expects list\<pocketmine\\item\\Item\>, array\<int\<0, max\>, pocketmine\\item\\Item\> given\.$#'
+			identifier: paramOut.type
+			count: 1
+			path: src/inventory/transaction/InventoryTransaction.php
+
+		-
+			message: '#^Parameter &\$needItems @param\-out type of method pocketmine\\inventory\\transaction\\InventoryTransaction\:\:matchItems\(\) expects list\<pocketmine\\item\\Item\>, array\<int\<0, max\>, pocketmine\\item\\Item\> given\.$#'
+			identifier: paramOut.type
+			count: 1
+			path: src/inventory/transaction/InventoryTransaction.php
+
+		-
+			message: '#^Property pocketmine\\inventory\\transaction\\TransactionBuilderInventory\:\:\$changedSlots \(SplFixedArray\<pocketmine\\item\\Item\|null\>\) does not accept SplFixedArray\<pocketmine\\item\\Item\|null\>\.$#'
+			identifier: assign.propertyType
+			count: 2
+			path: src/inventory/transaction/TransactionBuilderInventory.php
+
+		-
+			message: '#^Property pocketmine\\network\\mcpe\\NetworkSession\:\:\$compressedQueue \(SplQueue\<array\{pocketmine\\network\\mcpe\\compression\\CompressBatchPromise\|string, list\<pocketmine\\promise\\PromiseResolver\<true\>\>, bool, pocketmine\\network\\mcpe\\LocalSendCompletion\|null\}\>\) does not accept SplQueue\<array\{pocketmine\\network\\mcpe\\compression\\CompressBatchPromise\|string, list\<pocketmine\\promise\\PromiseResolver\<true\>\>, bool, pocketmine\\network\\mcpe\\LocalSendCompletion\|null\}\>\.$#'
+			identifier: assign.propertyType
+			count: 2
+			path: src/network/mcpe/NetworkSession.php
+
+		-
+			message: '#^Negated boolean expression is always true\.$#'
+			identifier: booleanNot.alwaysTrue
+			count: 1
+			path: src/network/mcpe/handler/ResourcePacksPacketHandler.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between false and false will always evaluate to false\.$#'
+			identifier: notIdentical.alwaysFalse
+			count: 1
+			path: src/network/mcpe/nethernet/NetherNetConfig.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between amber\\nethernet\\ConnectionState\:\:OPEN and amber\\nethernet\\ConnectionState\:\:OPEN will always evaluate to false\.$#'
+			identifier: notIdentical.alwaysFalse
+			count: 1
+			path: src/network/mcpe/nethernet/NetherNetInterface.php
+
+		-
+			message: '#^Dead catch \- RuntimeException is never thrown in the try block\.$#'
+			identifier: catch.neverThrown
+			count: 1
+			path: src/plugin/PluginManager.php
+
+		-
+			message: '#^Trait pocketmine\\plugin\\PluginOwnedTrait is used zero times and is not analysed\.$#'
+			identifier: trait.unused
+			count: 1
+			path: src/plugin/PluginOwnedTrait.php
+
+		-
+			message: '#^Method pocketmine\\timings\\TimingsHandler\:\:lazyGetSet\(\) should return pocketmine\\utils\\ObjectSet\<T of object\> but returns pocketmine\\utils\\ObjectSet\<object\>\.$#'
+			identifier: return.type
+			count: 1
+			path: src/timings/TimingsHandler.php
+
+		-
+			message: '#^Parameter &\$where @param\-out type of method pocketmine\\timings\\TimingsHandler\:\:lazyGetSet\(\) expects pocketmine\\utils\\ObjectSet\<T of object\>, pocketmine\\utils\\ObjectSet\<object\> given\.$#'
+			identifier: paramOut.type
+			count: 1
+			path: src/timings/TimingsHandler.php
+
+		-
+			message: '#^Trait pocketmine\\utils\\CloningRegistryTrait is used zero times and is not analysed\.$#'
+			identifier: trait.unused
+			count: 1
+			path: src/utils/CloningRegistryTrait.php
+
+		-
+			message: '#^Trait pocketmine\\utils\\EnumTrait is used zero times and is not analysed\.$#'
+			identifier: trait.unused
+			count: 1
+			path: src/utils/EnumTrait.php
+
+		-
+			message: '#^Trait pocketmine\\utils\\RegistryTrait is used zero times and is not analysed\.$#'
+			identifier: trait.unused
+			count: 1
+			path: src/utils/RegistryTrait.php
+
+		-
+			message: '#^Method pocketmine\\world\\format\\io\\region\\RegionWorldProvider\:\:createRegionIterator\(\) should return RegexIterator\<mixed, string, FilesystemIterator\> but returns RegexIterator\<mixed, mixed, Traversable\<TKey, TValue\>\>\.$#'
+			identifier: return.type
+			count: 1
+			path: src/world/format/io/region/RegionWorldProvider.php
+
+		-
+			message: '#^Result of \|\| is always false\.$#'
+			identifier: booleanOr.alwaysFalse
+			count: 1
+			path: src/world/redstone/RedstoneEngine.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between int and null will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 2
+			path: src/world/redstone/RedstoneEngine.php
+
+		-
+			message: '#^Comparison operation "\>" between int\<1, max\> and 0 is always true\.$#'
+			identifier: greater.alwaysTrue
+			count: 3
+			path: src/world/redstone/RedstoneScheduler.php
+
+		-
+			message: '#^Negated boolean expression is always true\.$#'
+			identifier: booleanNot.alwaysTrue
+			count: 1
+			path: src/world/redstone/RedstoneScheduler.php
+
+		-
+			message: '#^Result of \|\| is always false\.$#'
+			identifier: booleanOr.alwaysFalse
+			count: 1
+			path: src/world/redstone/RedstoneScheduler.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between int and null will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 2
+			path: src/world/redstone/RedstoneScheduler.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between pocketmine\\world\\redstone\\wire\\WirePhase\:\:DISCOVER and pocketmine\\world\\redstone\\wire\\WirePhase\:\:DISCOVER will always evaluate to true\.$#'
+			identifier: identical.alwaysTrue
+			count: 1
+			path: src/world/redstone/wire/WireNetwork.php

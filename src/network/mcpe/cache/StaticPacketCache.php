@@ -29,8 +29,10 @@ use pocketmine\data\SavedDataLoadingException;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\network\mcpe\protocol\AvailableActorIdentifiersPacket;
 use pocketmine\network\mcpe\protocol\BiomeDefinitionListPacket;
+use pocketmine\network\mcpe\protocol\ItemRegistryPacket;
 use pocketmine\network\mcpe\protocol\JigsawStructureDataPacket;
 use pocketmine\network\mcpe\protocol\ProtocolInfo;
+use pocketmine\network\mcpe\protocol\serializer\ItemTypeDictionary;
 use pocketmine\network\mcpe\protocol\serializer\NetworkNbtSerializer;
 use pocketmine\network\mcpe\protocol\types\biome\BiomeDefinitionEntry;
 use pocketmine\network\mcpe\protocol\types\BlockPaletteEntry;
@@ -58,6 +60,8 @@ class StaticPacketCache{
 	private ?VoxelShapesPacket $voxelShapes2670 = null;
 	/** @var list<BlockPaletteEntry>|null */
 	private ?array $blockPalette2670 = null;
+	/** @phpstan-var \WeakMap<ItemTypeDictionary, ItemRegistryPacket>|null */
+	private ?\WeakMap $itemRegistries = null;
 
 	/**
 	 * @phpstan-return CacheableNbt<\pocketmine\nbt\tag\CompoundTag>
@@ -183,6 +187,11 @@ class StaticPacketCache{
 			$this->voxelShapes2670 = VoxelShapesPacket::create($shapes, $data['nameMap'], 0);
 		}
 		return $this->voxelShapes2670;
+	}
+
+	public function getItemRegistry(ItemTypeDictionary $dictionary) : ItemRegistryPacket{
+		$this->itemRegistries ??= new \WeakMap();
+		return $this->itemRegistries[$dictionary] ??= ItemRegistryPacket::create($dictionary->getEntries());
 	}
 
 	public function getAvailableActorIdentifiers(int $protocolId = ProtocolInfo::PROTOCOL_1_26_60) : AvailableActorIdentifiersPacket{

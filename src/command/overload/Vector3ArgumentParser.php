@@ -27,6 +27,10 @@ final class Vector3ArgumentParser implements ArgumentParser{
 		return "x y z";
 	}
 
+	public function getHint() : ParameterHint{
+		return ParameterHint::position();
+	}
+
 	public function parse(array $tokens, CommandSender $sender, array $previousValues) : ParseResult{
 		$base = $this->resolveBase($sender, $previousValues);
 		$axes = [];
@@ -46,7 +50,7 @@ final class Vector3ArgumentParser implements ArgumentParser{
 				$value += match($i){
 					0 => $base->x,
 					1 => $base->y,
-					2 => $base->z,
+					default => $base->z,
 				};
 			}
 			if($value < $this->min || $value > $this->max){

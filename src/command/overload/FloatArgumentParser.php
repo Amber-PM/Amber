@@ -23,6 +23,10 @@ final class FloatArgumentParser implements ArgumentParser{
 		return "float";
 	}
 
+	public function getHint() : ParameterHint{
+		return ParameterHint::float();
+	}
+
 	public function parse(array $tokens, CommandSender $sender, array $previousValues) : ParseResult{
 		$token = $tokens[0];
 		if(!is_numeric($token)){

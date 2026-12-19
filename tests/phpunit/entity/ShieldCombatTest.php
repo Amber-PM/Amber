@@ -60,7 +60,7 @@ class ShieldCombatTest extends TestCase{
 		$this->testWorld = $world;
 	}
 
-	private function createHuman(float $yaw = 0.0, Vector3 $pos = null, bool $expectBlockedFeedback = false) : Human{
+	private function createHuman(float $yaw = 0.0, ?Vector3 $pos = null, bool $expectBlockedFeedback = false) : Human{
 		static $idCounter = 1;
 		$id = $idCounter++;
 		if($expectBlockedFeedback){
@@ -157,6 +157,17 @@ class ShieldCombatTest extends TestCase{
 
 		self::assertEquals(Vector3::zero(), $defender->getMotion());
 		self::assertGreaterThan(0.0, $attacker->getMotion()->z);
+	}
+
+	public function testMeleeAtSameCoordinatesKnocksBackWhereTheAttackerLooks() : void{
+		$defender = $this->createHuman(180.0, Vector3::zero());
+		$attacker = $this->createHuman(0.0, Vector3::zero());
+
+		$defender->attack($this->createDamageByEntityEvent($attacker, $defender, 6.0));
+
+		self::assertGreaterThan(0.0, $defender->getMotion()->z);
+		self::assertGreaterThan(0.0, $defender->getMotion()->y);
+		self::assertEqualsWithDelta(0.0, $defender->getMotion()->x, 0.000001);
 	}
 
 	public function testShieldChangedInsideDamageCallbackIsNotDamaged() : void{

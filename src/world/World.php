@@ -34,6 +34,7 @@ use pocketmine\block\Air;
 use pocketmine\block\Block;
 use pocketmine\block\BlockTypeIds;
 use pocketmine\block\RuntimeBlockStateRegistry;
+use pocketmine\block\Stair;
 use pocketmine\block\tile\Spawnable;
 use pocketmine\block\tile\Tile;
 use pocketmine\block\tile\TileFactory;
@@ -75,6 +76,7 @@ use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\nbt\tag\IntTag;
 use pocketmine\nbt\tag\StringTag;
+use pocketmine\network\mcpe\convert\BlockConnections;
 use pocketmine\network\mcpe\convert\TypeConverter;
 use pocketmine\network\mcpe\NetworkBroadcastUtils;
 use pocketmine\network\mcpe\protocol\BlockActorDataPacket;
@@ -734,6 +736,7 @@ class World implements ChunkManager{
 	 * @param Player[]|null $players
 	 */
 	public function addSound(Vector3 $pos, Sound $sound, ?array $players = null) : void{
+		$defaultViewers = $players === null;
 		$players ??= $this->getViewersForPosition($pos);
 
 		if(WorldSoundEvent::hasHandlers()){
@@ -745,6 +748,7 @@ class World implements ChunkManager{
 
 			$sound = $ev->getSound();
 			$players = $ev->getRecipients();
+			$defaultViewers = false;
 		}
 
 		if(($blockSound = ($sound instanceof BlockSound)) || $sound instanceof ProtocolSound){
@@ -761,15 +765,15 @@ class World implements ChunkManager{
 				};
 			}
 
-			if($players === $this->getViewersForPosition($pos)){
-				$this->broadcastPacketToViewersByTypeConverter($pos, $closure);
+			if($defaultViewers || $players === $this->getViewersForPosition($pos)){
+				$this->broadcastPacketToPlayersByTypeConverterUsingChunk($pos->getFloorX() >> Chunk::COORD_BIT_SIZE, $pos->getFloorZ() >> Chunk::COORD_BIT_SIZE, $closure);
 			}else{
-				TypeConverter::broadcastByTypeConverter($this->filterViewersForPosition($pos, $players), $closure);
+				TypeConverter::broadcastByTypeConverterUnchecked($this->filterViewersForPosition($pos, $players), $closure);
 			}
 		}else{
 			$pk = $sound->encode($pos);
 			if(count($pk) > 0){
-				if($players === $this->getViewersForPosition($pos)){
+				if($defaultViewers || $players === $this->getViewersForPosition($pos)){
 					foreach($pk as $e){
 						$this->broadcastPacketToViewers($pos, $e);
 					}
@@ -784,6 +788,7 @@ class World implements ChunkManager{
 	 * @param Player[]|null $players
 	 */
 	public function addParticle(Vector3 $pos, Particle $particle, ?array $players = null) : void{
+		$defaultViewers = $players === null;
 		$players ??= $this->getViewersForPosition($pos);
 
 		if(WorldParticleEvent::hasHandlers()){
@@ -795,6 +800,7 @@ class World implements ChunkManager{
 
 			$particle = $ev->getParticle();
 			$players = $ev->getRecipients();
+			$defaultViewers = false;
 		}
 
 		if($particle instanceof BlockParticle || $particle instanceof ItemParticle || $particle instanceof ProtocolParticle){
@@ -810,15 +816,15 @@ class World implements ChunkManager{
 				return $particle->encode($pos);
 			};
 
-			if($players === $this->getViewersForPosition($pos)){
-				$this->broadcastPacketToViewersByTypeConverter($pos, $closure);
+			if($defaultViewers || $players === $this->getViewersForPosition($pos)){
+				$this->broadcastPacketToPlayersByTypeConverterUsingChunk($pos->getFloorX() >> Chunk::COORD_BIT_SIZE, $pos->getFloorZ() >> Chunk::COORD_BIT_SIZE, $closure);
 			}else{
-				TypeConverter::broadcastByTypeConverter($this->filterViewersForPosition($pos, $players), $closure);
+				TypeConverter::broadcastByTypeConverterUnchecked($this->filterViewersForPosition($pos, $players), $closure);
 			}
 		}else{
 			$pk = $particle->encode($pos);
 			if(count($pk) > 0){
-				if($players === $this->getViewersForPosition($pos)){
+				if($defaultViewers || $players === $this->getViewersForPosition($pos)){
 					foreach($pk as $e){
 						$this->broadcastPacketToViewers($pos, $e);
 					}
@@ -859,7 +865,7 @@ class World implements ChunkManager{
 
 		NetworkBroadcastUtils::broadcastPackets($players, [$pk]);
 
-		$remover = function() use ($pos, $networkId, &$chunkHash) : void{
+		$remover = function() use (&$pos, $networkId, &$chunkHash) : void{
 			unset($this->activeShapes[$chunkHash][$networkId]);
 			if(empty($this->activeShapes[$chunkHash])){
 				unset($this->activeShapes[$chunkHash]);
@@ -900,7 +906,7 @@ class World implements ChunkManager{
 
 	public function addTemporaryShape(Vector3 $pos, Shape $shape, int $durationTicks, ?array $players = null) : ShapeHandle{
 		$handle = $this->addShape($pos, new TemporaryShape($shape, $durationTicks / 20.0), $players);
-		$targetTick = $this->server->getTick() + $durationTicks;
+		$targetTick = $this->server->getTick() + max(1, $durationTicks);
 		$this->temporaryShapeTimers[$targetTick][] = $handle;
 		return $handle;
 	}
@@ -966,6 +972,11 @@ class World implements ChunkManager{
 	 * @phpstan-param \Closure(TypeConverter) : ClientboundPacket[] $closure
 	 */
 	public function broadcastPacketToViewersByTypeConverter(Vector3 $pos, \Closure $closure) : void{
+		Utils::validateCallableSignature(new CallbackType(
+			new ReturnType(BuiltInTypes::ARRAY, ReturnType::COVARIANT),
+			new ParameterType('typeConverter', TypeConverter::class),
+		), $closure);
+
 		$this->broadcastPacketToPlayersByTypeConverterUsingChunk($pos->getFloorX() >> Chunk::COORD_BIT_SIZE, $pos->getFloorZ() >> Chunk::COORD_BIT_SIZE, $closure);
 	}
 
@@ -973,11 +984,6 @@ class World implements ChunkManager{
 	 * @phpstan-param \Closure(TypeConverter) : ClientboundPacket[] $closure
 	 */
 	private function broadcastPacketToPlayersByTypeConverterUsingChunk(int $chunkX, int $chunkZ, \Closure $closure) : void{
-		Utils::validateCallableSignature(new CallbackType(
-			new ReturnType(BuiltInTypes::ARRAY, ReturnType::COVARIANT),
-			new ParameterType('typeConverter', TypeConverter::class),
-		), $closure);
-
 		if(!isset($this->packetBuffersByChunkTypeConverter[$index = World::chunkHash($chunkX, $chunkZ)])){
 			$this->packetBuffersByChunkTypeConverter[$index] = [$closure];
 		}else{
@@ -1251,7 +1257,7 @@ class World implements ChunkManager{
 
 		foreach($this->packetBuffersByChunkTypeConverter as $index => $entries){
 			World::getXZ($index, $chunkX, $chunkZ);
-			TypeConverter::broadcastByTypeConverter($this->getChunkPlayers($chunkX, $chunkZ), function(TypeConverter $typeConverter) use ($index, $entries) : array{
+			TypeConverter::broadcastByTypeConverterUnchecked($this->getChunkPlayers($chunkX, $chunkZ), function(TypeConverter $typeConverter) use ($index, $entries) : array{
 				return array_merge($this->packetBuffersByChunk[$index] ?? [], ...array_map(function(\Closure $closure) use ($typeConverter) : array{
 					return $closure($typeConverter);
 				}, $entries));
@@ -1302,6 +1308,43 @@ class World implements ChunkManager{
 		$this->sleepTicks = $ticks;
 	}
 
+	private function getLoadedStateId(int $x, int $y, int $z) : int{
+		$chunk = $this->chunks[World::chunkHash($x >> Chunk::COORD_BIT_SIZE, $z >> Chunk::COORD_BIT_SIZE)] ?? null;
+		return $chunk?->getBlockStateId($x & Chunk::COORD_MASK, $y, $z & Chunk::COORD_MASK) ?? Block::EMPTY_STATE_ID;
+	}
+
+	private function queueConnectedNeighbours(int $x, int $y, int $z) : void{
+		foreach(Facing::HORIZONTAL as $facing){
+			[$offsetX, , $offsetZ] = Facing::OFFSET[$facing];
+			$sideX = $x + $offsetX;
+			$sideZ = $z + $offsetZ;
+			$stateId = $this->getLoadedStateId($sideX, $y, $sideZ);
+			if(!BlockConnections::isConnectable($stateId)){
+				continue;
+			}
+			$this->queueBlockResend($sideX, $y, $sideZ);
+
+			if($this->blockStateRegistry->fromStateId($stateId) instanceof Stair){
+				foreach(Facing::HORIZONTAL as $next){
+					[$nextX, , $nextZ] = Facing::OFFSET[$next];
+					if(BlockConnections::isConnectable($this->getLoadedStateId($sideX + $nextX, $y, $sideZ + $nextZ))){
+						$this->queueBlockResend($sideX + $nextX, $y, $sideZ + $nextZ);
+					}
+				}
+			}
+		}
+	}
+
+	private function queueBlockResend(int $x, int $y, int $z) : void{
+		$chunkX = $x >> Chunk::COORD_BIT_SIZE;
+		$chunkZ = $z >> Chunk::COORD_BIT_SIZE;
+		$pos = new Vector3($x, $y, $z);
+		$this->changedBlocks[World::chunkHash($chunkX, $chunkZ)][World::chunkBlockHash($x, $y, $z)] = $pos;
+		foreach($this->getChunkListeners($chunkX, $chunkZ) as $listener){
+			$listener->onBlockChanged($pos);
+		}
+	}
+
 	/**
 	 * @param Vector3[] $blocks
 	 *
@@ -1339,9 +1382,21 @@ class World implements ChunkManager{
 					);
 				}
 			}
+			$stateId = $fullBlock->getStateId();
+			$networkId = $blockTranslator->internalIdToNetworkId($stateId);
+			$dictionary = $blockTranslator->getBlockStateDictionary();
+			if($dictionary->hasVariants() && BlockConnections::isConnectable($stateId)){
+				$x = $blockPosition->getX();
+				$y = $blockPosition->getY();
+				$z = $blockPosition->getZ();
+				$networkId = $dictionary->lookupVariantStateId($networkId, BlockConnections::getVariant(
+					$stateId,
+					fn(int $offsetX, int $offsetZ) : int => $this->getLoadedStateId($x + $offsetX, $y, $z + $offsetZ)
+				));
+			}
 			$packets[] = UpdateBlockPacket::create(
 				$blockPosition,
-				$blockTranslator->internalIdToNetworkId($fullBlock->getStateId()),
+				$networkId,
 				UpdateBlockPacket::FLAG_NETWORK,
 				UpdateBlockPacket::DATA_LAYER_NORMAL
 			);
@@ -1670,7 +1725,7 @@ class World implements ChunkManager{
 				$this->provider->saveChunk($chunkX, $chunkZ, new ChunkData(
 					$chunk->getSubChunks(),
 					$chunk->isPopulated(),
-					array_map(fn(Entity $e) => $e->saveNBT(), array_values(array_filter($this->getChunkEntities($chunkX, $chunkZ), fn(Entity $e) => $e->canSaveWithChunk()))),
+					array_map(fn(Entity $e) => $e->saveNBT(), array_values(array_filter($this->getChunkEntities($chunkX, $chunkZ), fn(Entity $e) => $e->canSaveWithChunk() && !$e->isFlaggedForDespawn()))),
 					array_map(fn(Tile $t) => $t->saveNBT(), array_values($chunk->getTiles())),
 				), $chunk->getTerrainDirtyFlags());
 				$chunk->clearTerrainDirtyFlags();
@@ -1756,50 +1811,49 @@ class World implements ChunkManager{
 		}
 
 		$collides = [];
-
 		$collisionInfo = $this->blockStateRegistry->collisionInfo;
-		if($targetFirst){
-			for($z = $minZ; $z <= $maxZ; ++$z){
-				$zOverflow = $z === $minZ || $z === $maxZ;
-				for($x = $minX; $x <= $maxX; ++$x){
-					$zxOverflow = $zOverflow || $x === $minX || $x === $maxX;
-					for($y = $minY; $y <= $maxY; ++$y){
-						$overflow = $zxOverflow || $y < $minY + $paddingY || $y > $maxY - $paddingY;
+		$lowY = $minY + $paddingY;
+		$highY = $maxY - $paddingY;
+		// cells outside the world never collide, the overflow ring keeps the unclamped bounds
+		$startY = max($minY, $this->minY);
+		$endY = min($maxY, $this->maxY - 1);
 
-						$stateCollisionInfo = $this->getBlockCollisionInfo($x, $y, $z, $collisionInfo);
-						if($overflow ?
-							$stateCollisionInfo === RuntimeBlockStateRegistry::COLLISION_MAY_OVERFLOW && $this->getBlockAt($x, $y, $z)->collidesWithBB($bb) :
-							match ($stateCollisionInfo) {
-								RuntimeBlockStateRegistry::COLLISION_CUBE => true,
-								RuntimeBlockStateRegistry::COLLISION_NONE => false,
-								default => $this->getBlockAt($x, $y, $z)->collidesWithBB($bb)
-							}
-						){
+		for($z = $minZ; $z <= $maxZ; ++$z){
+			if($z > Limits::INT32_MAX || $z < Limits::INT32_MIN){
+				continue;
+			}
+			$zOverflow = $z === $minZ || $z === $maxZ;
+			$localZ = $z & SubChunk::COORD_MASK;
+			for($x = $minX; $x <= $maxX; ++$x){
+				if($x > Limits::INT32_MAX || $x < Limits::INT32_MIN){
+					continue;
+				}
+				$chunk = $this->chunks[World::chunkHash($x >> Chunk::COORD_BIT_SIZE, $z >> Chunk::COORD_BIT_SIZE)] ?? null;
+				if($chunk === null){
+					continue;
+				}
+				$zxOverflow = $zOverflow || $x === $minX || $x === $maxX;
+				$localX = $x & SubChunk::COORD_MASK;
+				$subChunkY = PHP_INT_MIN;
+				$subChunk = null;
+				for($y = $startY; $y <= $endY; ++$y){
+					if($y >> SubChunk::COORD_BIT_SIZE !== $subChunkY){
+						$subChunkY = $y >> SubChunk::COORD_BIT_SIZE;
+						$subChunk = $chunk->getSubChunk($subChunkY);
+					}
+					$stateCollisionInfo = $collisionInfo[$subChunk->getBlockStateId($localX, $y & SubChunk::COORD_MASK, $localZ)];
+					if($zxOverflow || $y < $lowY || $y > $highY ?
+						$stateCollisionInfo === RuntimeBlockStateRegistry::COLLISION_MAY_OVERFLOW && $this->getBlockAt($x, $y, $z)->collidesWithBB($bb) :
+						match ($stateCollisionInfo) {
+							RuntimeBlockStateRegistry::COLLISION_CUBE => true,
+							RuntimeBlockStateRegistry::COLLISION_NONE => false,
+							default => $this->getBlockAt($x, $y, $z)->collidesWithBB($bb)
+						}
+					){
+						if($targetFirst){
 							return [$this->getBlockAt($x, $y, $z)];
 						}
-					}
-				}
-			}
-		}else{
-			//TODO: duplicated code :( this way is better for performance though
-			for($z = $minZ; $z <= $maxZ; ++$z){
-				$zOverflow = $z === $minZ || $z === $maxZ;
-				for($x = $minX; $x <= $maxX; ++$x){
-					$zxOverflow = $zOverflow || $x === $minX || $x === $maxX;
-					for($y = $minY; $y <= $maxY; ++$y){
-						$overflow = $zxOverflow || $y < $minY + $paddingY || $y > $maxY - $paddingY;
-
-						$stateCollisionInfo = $this->getBlockCollisionInfo($x, $y, $z, $collisionInfo);
-						if($overflow ?
-							$stateCollisionInfo === RuntimeBlockStateRegistry::COLLISION_MAY_OVERFLOW && $this->getBlockAt($x, $y, $z)->collidesWithBB($bb) :
-							match ($stateCollisionInfo) {
-								RuntimeBlockStateRegistry::COLLISION_CUBE => true,
-								RuntimeBlockStateRegistry::COLLISION_NONE => false,
-								default => $this->getBlockAt($x, $y, $z)->collidesWithBB($bb)
-							}
-						){
-							$collides[] = $this->getBlockAt($x, $y, $z);
-						}
+						$collides[] = $this->getBlockAt($x, $y, $z);
 					}
 				}
 			}
@@ -2268,9 +2322,10 @@ class World implements ChunkManager{
 		}
 
 		if($addToCache && $relativeBlockHash !== null){
+			$replaced = isset($this->blockCache[$chunkHash][$relativeBlockHash]);
 			$this->blockCache[$chunkHash][$relativeBlockHash] = $block;
 
-			if(++$this->blockCacheSize >= self::BLOCK_CACHE_SIZE_CAP){
+			if(!$replaced && ++$this->blockCacheSize >= self::BLOCK_CACHE_SIZE_CAP){
 				$this->trimBlockCache();
 			}
 		}
@@ -2350,6 +2405,7 @@ class World implements ChunkManager{
 		foreach($this->getChunkListeners($chunkX, $chunkZ) as $listener){
 			$listener->onBlockChanged($pos);
 		}
+		$this->queueConnectedNeighbours($x, $y, $z);
 
 		if($update){
 			$this->updateAllLight($x, $y, $z);
@@ -3462,7 +3518,7 @@ class World implements ChunkManager{
 					$this->provider->saveChunk($x, $z, new ChunkData(
 						$chunk->getSubChunks(),
 						$chunk->isPopulated(),
-						array_map(fn(Entity $e) => $e->saveNBT(), array_values(array_filter($this->getChunkEntities($x, $z), fn(Entity $e) => $e->canSaveWithChunk()))),
+						array_map(fn(Entity $e) => $e->saveNBT(), array_values(array_filter($this->getChunkEntities($x, $z), fn(Entity $e) => $e->canSaveWithChunk() && !$e->isFlaggedForDespawn()))),
 						array_map(fn(Tile $t) => $t->saveNBT(), array_values($chunk->getTiles())),
 					), $chunk->getTerrainDirtyFlags());
 				}finally{

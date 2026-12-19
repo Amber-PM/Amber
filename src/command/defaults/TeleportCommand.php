@@ -6,6 +6,7 @@ namespace pocketmine\command\defaults;
 
 use pocketmine\command\CommandSender;
 use pocketmine\command\OverloadedCommand;
+use pocketmine\command\overload\PlayerArgumentParser;
 use pocketmine\command\overload\Vector3ArgumentParser;
 use pocketmine\entity\Location;
 use pocketmine\lang\KnownTranslationFactory;
@@ -34,7 +35,8 @@ class TeleportCommand extends OverloadedCommand{
 		);
 		$this->addOverload(
 			fn(CommandSender $sender, Player $subject, Player $target) => $this->teleportToEntity($sender, $subject, $target),
-			DefaultPermissionNames::COMMAND_TELEPORT_OTHER
+			DefaultPermissionNames::COMMAND_TELEPORT_OTHER,
+			["subject" => new PlayerArgumentParser(true)]
 		);
 		$this->addOverload(
 			fn(Player $sender, Vector3 $position, ?float $yaw = null, ?float $pitch = null) => $this->teleportToPosition($sender, $sender, $position, $yaw, $pitch),
@@ -43,7 +45,7 @@ class TeleportCommand extends OverloadedCommand{
 		$this->addOverload(
 			fn(CommandSender $sender, Player $subject, Vector3 $position, ?float $yaw = null, ?float $pitch = null) => $this->teleportToPosition($sender, $subject, $position, $yaw, $pitch),
 			DefaultPermissionNames::COMMAND_TELEPORT_OTHER,
-			["position" => new Vector3ArgumentParser(baseParamIndex: 0)]
+			["subject" => new PlayerArgumentParser(true), "position" => new Vector3ArgumentParser(baseParamIndex: 0)]
 		);
 	}
 

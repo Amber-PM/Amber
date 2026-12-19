@@ -5,7 +5,7 @@ You only need this to run unreleased code or to work on AmberPM. To run a server
 ## Requirements
 
 - Git and Composer.
-- PHP 8.1 or newer, 64-bit, thread-safe (ZTS), with the extensions listed in [`composer.json`](composer.json). The runtimes from [PHP-Binaries](https://github.com/Amber-PM/PHP-Binaries/releases) are the easiest way to get them.
+- PHP 8.4 or newer, 64-bit, thread-safe (ZTS), with the extensions listed in [`composer.json`](composer.json). The runtimes from [PHP-Binaries](https://github.com/Amber-PM/PHP-Binaries/releases) are the easiest way to get them.
 
 Composer downloads the Amber forks of BedrockProtocol, BedrockData and NetherNet. No extra clones are needed.
 

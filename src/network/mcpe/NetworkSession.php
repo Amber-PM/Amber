@@ -43,6 +43,7 @@ use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\StringTag;
 use pocketmine\network\FilterNoisyPacketException;
 use pocketmine\network\mcpe\cache\ChunkCache;
+use pocketmine\network\mcpe\cache\EncodedPacketCache;
 use pocketmine\network\mcpe\compression\CompressBatchPromise;
 use pocketmine\network\mcpe\compression\Compressor;
 use pocketmine\network\mcpe\compression\DecompressionException;
@@ -100,16 +101,7 @@ use pocketmine\network\mcpe\protocol\types\BlockPosition;
 use pocketmine\network\mcpe\protocol\types\command\CommandData;
 use pocketmine\command\OverloadedCommand;
 use pocketmine\command\overload\ArgumentParser;
-use pocketmine\command\overload\BoolArgumentParser;
-use pocketmine\command\overload\StringArgumentParser;
-use pocketmine\command\overload\DynamicEnumArgumentParser;
-use pocketmine\command\overload\IntegerArgumentParser;
-use pocketmine\command\overload\FloatArgumentParser;
-use pocketmine\command\overload\PlayerArgumentParser;
-use pocketmine\command\overload\PlayerOrSelfArgumentParser;
-use pocketmine\command\overload\Vector3ArgumentParser;
-use pocketmine\command\overload\GreedyStringArgumentParser;
-use pocketmine\command\overload\ItemArgumentParser;
+use pocketmine\command\overload\ParameterHintType;
 use pocketmine\item\StringToItemParser;
 use pocketmine\network\mcpe\protocol\types\command\CommandHardEnum;
 use pocketmine\network\mcpe\protocol\types\command\CommandOverload;
@@ -117,6 +109,7 @@ use pocketmine\network\mcpe\protocol\types\command\CommandParameter;
 use pocketmine\network\mcpe\protocol\types\command\CommandPermissions;
 use pocketmine\network\mcpe\protocol\types\CompressionAlgorithm;
 use pocketmine\network\mcpe\protocol\types\DimensionIds;
+use pocketmine\network\mcpe\protocol\types\ItemTypeEntry;
 use pocketmine\network\mcpe\protocol\types\PlayerListEntry;
 use pocketmine\network\mcpe\protocol\types\PlayerPermissions;
 use pocketmine\network\mcpe\protocol\UpdateAbilitiesPacket;
@@ -655,7 +648,7 @@ class NetworkSession{
 	/**
 	 * @phpstan-param PromiseResolver<true>|null $ackReceiptResolver
 	 */
-	private function sendDataPacketInternal(ClientboundPacket $packet, bool $immediate, ?PromiseResolver $ackReceiptResolver, ?LocalSendCompletion $localCompletion = null) : bool{
+	private function sendDataPacketInternal(ClientboundPacket $packet, bool $immediate, ?PromiseResolver $ackReceiptResolver, ?LocalSendCompletion $localCompletion = null, bool $cacheEncoding = false) : bool{
 		if(!$this->connected){
 			return false;
 		}
@@ -667,13 +660,19 @@ class NetworkSession{
 		$timings = Timings::getSendDataPacketTimings($packet);
 		$timings->startTiming();
 		try{
+			$eventPacket = $packet;
 			if(DataPacketSendEvent::hasHandlers()){
-				$ev = new DataPacketSendEvent([$this], [$packet]);
+				// isolate shared login packets from event handlers
+				if($cacheEncoding){
+					$eventPacket = clone $packet;
+				}
+				$ev = new DataPacketSendEvent([$this], [$eventPacket]);
 				$ev->call();
 				if($ev->isCancelled()){
 					return false;
 				}
 				$packets = $ev->getPackets();
+				$cacheEncoding = $cacheEncoding && !$ev->werePacketsReplaced();
 			}else{
 				$packets = [$packet];
 			}
@@ -686,6 +685,10 @@ class NetworkSession{
 			}
 			$writer = new ByteBufferWriter();
 			foreach($packets as $evPacket){
+				if($cacheEncoding && $evPacket === $eventPacket){
+					$this->addToSendBuffer(EncodedPacketCache::encode($writer, $this->getProtocolId(), $packet));
+					continue;
+				}
 				$writer->clear(); //memory reuse let's gooooo
 				$this->addToSendBuffer(self::encodePacketTimed($writer, $this->getProtocolId(), $evPacket));
 			}
@@ -702,6 +705,14 @@ class NetworkSession{
 
 	public function sendDataPacket(ClientboundPacket $packet, bool $immediate = false) : bool{
 		return $this->sendDataPacketInternal($packet, $immediate, null);
+	}
+
+	/**
+	 * @internal
+	 * @see EncodedPacketCache
+	 */
+	public function sendStaticDataPacket(ClientboundPacket $packet) : bool{
+		return $this->sendDataPacketInternal($packet, false, null, cacheEncoding: true);
 	}
 
 	/**
@@ -1402,38 +1413,25 @@ class NetworkSession{
 	}
 
 	private function buildCommandHintParameter(string $label, string $name, ArgumentParser $parser, bool $optional) : CommandParameter{
-		if($parser instanceof BoolArgumentParser){
-			return CommandParameter::enum($name, new CommandHardEnum(ucfirst($label) . ucfirst($name) . "Bool", ["true", "false"]), 0, $optional);
-		}
+		$hint = $parser->getHint();
+		$enum = fn(string $enumName, array $values) => CommandParameter::enum($name, new CommandHardEnum($enumName, $values), 0, $optional);
+		$standard = fn(int $type) => CommandParameter::standard($name, AvailableCommandsPacket::convertArg($this->getProtocolId(), $type), 0, $optional);
 
-		if($parser instanceof StringArgumentParser && ($allowedValues = $parser->getAllowedValues()) !== null){
-			return CommandParameter::enum($name, new CommandHardEnum(ucfirst($label) . ucfirst($name) . "Enum", $allowedValues), 0, $optional);
-		}
-
-		if($parser instanceof DynamicEnumArgumentParser){
-			return CommandParameter::enum($name, new CommandHardEnum(ucfirst($label) . ucfirst($name) . "Enum", $parser->getValues()), 0, $optional);
-		}
-
-		// with this item icon should appear in the tab completion menu or atleast thats what i think
-		if($parser instanceof ItemArgumentParser){
-			$itemIds = [];
-			foreach($this->typeConverter->getItemTypeDictionary()->getEntries() as $entry){
-				$itemIds[] = $entry->getStringId();
-			}
-			return CommandParameter::enum($name, new CommandHardEnum("Item", $itemIds), 0, $optional);
-		}
-
-		$type = match(true){
-			$parser instanceof IntegerArgumentParser => AvailableCommandsPacket::ARG_TYPE_INT,
-			$parser instanceof FloatArgumentParser => AvailableCommandsPacket::ARG_TYPE_FLOAT,
-			$parser instanceof PlayerArgumentParser => AvailableCommandsPacket::ARG_TYPE_TARGET,
-			$parser instanceof PlayerOrSelfArgumentParser => AvailableCommandsPacket::ARG_TYPE_TARGET,
-			$parser instanceof Vector3ArgumentParser => AvailableCommandsPacket::ARG_TYPE_POSITION,
-			$parser instanceof GreedyStringArgumentParser => AvailableCommandsPacket::ARG_TYPE_RAWTEXT,
-			default => AvailableCommandsPacket::ARG_TYPE_STRING,
+		return match($hint->getType()){
+			ParameterHintType::BOOL => $enum(ucfirst($label) . ucfirst($name) . "Bool", ["true", "false"]),
+			ParameterHintType::OPTIONS => $enum(ucfirst($label) . ucfirst($name) . "Enum", $hint->getOptions()),
+			// with this item icon should appear in the tab completion menu or atleast thats what i think
+			ParameterHintType::ITEM => $enum("Item", array_map(
+				fn(ItemTypeEntry $entry) => $entry->getStringId(),
+				$this->typeConverter->getItemTypeDictionary()->getEntries()
+			)),
+			ParameterHintType::INT => $standard(AvailableCommandsPacket::ARG_TYPE_INT),
+			ParameterHintType::FLOAT => $standard(AvailableCommandsPacket::ARG_TYPE_FLOAT),
+			ParameterHintType::PLAYER => $standard(AvailableCommandsPacket::ARG_TYPE_TARGET),
+			ParameterHintType::POSITION => $standard(AvailableCommandsPacket::ARG_TYPE_POSITION),
+			ParameterHintType::TEXT => $standard(AvailableCommandsPacket::ARG_TYPE_RAWTEXT),
+			ParameterHintType::WORD => $standard(AvailableCommandsPacket::ARG_TYPE_STRING),
 		};
-
-		return CommandParameter::standard($name, AvailableCommandsPacket::convertArg($this->getProtocolId(), $type), 0, $optional);
 	}
 
 	/**

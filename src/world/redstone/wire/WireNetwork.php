@@ -455,7 +455,7 @@ class WireNetwork{
 				return true;
 			}
 		}
-		if(($source->buckets ?? []) !== []){
+		if($source->buckets !== []){
 			$key = array_key_last($source->buckets);
 			if($source->buckets[$key] !== []){
 				array_pop($source->buckets[$key]);

@@ -29,7 +29,6 @@ use pocketmine\network\mcpe\cache\CraftingDataCache;
 use pocketmine\network\mcpe\cache\StaticPacketCache;
 use pocketmine\network\mcpe\InventoryManager;
 use pocketmine\network\mcpe\NetworkSession;
-use pocketmine\network\mcpe\protocol\ItemRegistryPacket;
 use pocketmine\network\mcpe\protocol\PlayerAuthInputPacket;
 use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use pocketmine\network\mcpe\protocol\RequestChunkRadiusPacket;
@@ -114,7 +113,7 @@ class PreSpawnPacketHandler extends PacketHandler{
 			$staticPackets = StaticPacketCache::getInstance();
 			if($protocolId >= ProtocolInfo::PROTOCOL_1_26_70){
 				$this->session->sendDataPacket($staticPackets->getJigsawStructures2670());
-				$this->session->sendDataPacket($staticPackets->getVoxelShapes2670());
+				$this->session->sendStaticDataPacket($staticPackets->getVoxelShapes2670());
 			}elseif($protocolId >= ProtocolInfo::PROTOCOL_1_26_50){
 				$this->session->sendDataPacket(self::jigsawStructureData());
 			}
@@ -152,14 +151,14 @@ class PreSpawnPacketHandler extends PacketHandler{
 
 			if($this->session->getProtocolId() >= ProtocolInfo::PROTOCOL_1_21_60){
 				$this->session->getLogger()->debug("Sending items");
-				$this->session->sendDataPacket(ItemRegistryPacket::create($typeConverter->getItemTypeDictionary()->getEntries()));
+				$this->session->sendStaticDataPacket($staticPackets->getItemRegistry($typeConverter->getItemTypeDictionary()));
 			}
 
 			$this->session->getLogger()->debug("Sending actor identifiers");
 			$this->session->sendDataPacket($staticPackets->getAvailableActorIdentifiers($protocolId));
 
 			$this->session->getLogger()->debug("Sending biome definitions");
-			$this->session->sendDataPacket($staticPackets->getBiomeDefs($protocolId));
+			$this->session->sendStaticDataPacket($staticPackets->getBiomeDefs($protocolId));
 
 			$this->session->getLogger()->debug("Sending camera presets");
 			$this->session->sendDataPacket(CameraPresetRegistry::getInstance()->getPresetsPacket($this->session->getProtocolId()));
@@ -190,7 +189,7 @@ class PreSpawnPacketHandler extends PacketHandler{
 			$this->inventoryManager->syncCreative();
 
 			$this->session->getLogger()->debug("Sending crafting data");
-			$this->session->sendDataPacket(CraftingDataCache::getInstance($protocolId)->getCache($this->server->getCraftingManager()));
+			$this->session->sendStaticDataPacket(CraftingDataCache::getInstance($protocolId)->getCache($this->server->getCraftingManager()));
 
 			$this->session->getLogger()->debug("Sending player list");
 			$this->session->syncPlayerList($this->server->getOnlinePlayers());

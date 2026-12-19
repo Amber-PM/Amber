@@ -120,6 +120,7 @@ class WhitelistCommand extends OverloadedCommand{
 		$usage = match(strtolower($action)){
 			"add" => KnownTranslationFactory::commands_whitelist_add_usage(),
 			"remove" => KnownTranslationFactory::commands_whitelist_remove_usage(),
+			default => throw new InvalidCommandSyntaxException(),
 		};
 		$sender->sendMessage(KnownTranslationFactory::commands_generic_usage($usage));
 		return true;

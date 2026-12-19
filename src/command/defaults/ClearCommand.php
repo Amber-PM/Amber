@@ -27,6 +27,7 @@ use pocketmine\command\Command;
 use pocketmine\command\CommandSender;
 use pocketmine\command\OverloadedCommand;
 use pocketmine\command\overload\ItemArgumentParser;
+use pocketmine\command\overload\PlayerArgumentParser;
 use pocketmine\inventory\Inventory;
 use pocketmine\item\Item;
 use pocketmine\lang\KnownTranslationFactory;
@@ -53,7 +54,7 @@ class ClearCommand extends OverloadedCommand{
 		$this->addOverload(
 			fn(CommandSender $sender, Player $target, ?Item $item = null, ?int $maxCount = null) => $this->run($sender, $target, $item, $maxCount),
 			DefaultPermissionNames::COMMAND_CLEAR_OTHER,
-			["item" => new ItemArgumentParser()]
+			["target" => new PlayerArgumentParser(true), "item" => new ItemArgumentParser()]
 		);
 	}
 

@@ -76,6 +76,7 @@ final class YmlServerProperties{
 	public const EDUCATION_ENABLED = 'education.enabled';
 	public const LEVEL_SETTINGS = 'level-settings';
 	public const LEVEL_SETTINGS_DEFAULT_FORMAT = 'level-settings.default-format';
+	public const LEVEL_SETTINGS_LEVELDB_BLOCK_CACHE_MB = 'level-settings.leveldb-block-cache-mb';
 	public const LEVEL_SETTINGS_MIN_Y = 'level-settings.min-y';
 	public const MEMORY = 'memory';
 	public const MEMORY_ASYNC_WORKER_HARD_LIMIT = 'memory.async-worker-hard-limit';
@@ -96,6 +97,7 @@ final class YmlServerProperties{
 	public const NETWORK_ASYNC_COMPRESSION = 'network.async-compression';
 	public const NETWORK_ASYNC_COMPRESSION_THRESHOLD = 'network.async-compression-threshold';
 	public const NETWORK_BATCH_THRESHOLD = 'network.batch-threshold';
+	public const NETWORK_COMPRESSION_ALGORITHM = 'network.compression-algorithm';
 	public const NETWORK_COMPRESSION_LEVEL = 'network.compression-level';
 	public const NETWORK_DISABLED_PROTOCOLS = 'network.disabled-protocols';
 	public const NETWORK_ENABLE_ENCRYPTION = 'network.enable-encryption';

@@ -171,7 +171,8 @@ class ChunkCache implements ChunkListener{
 					$chunk,
 					$typeConverter,
 					$promise,
-					$this->compressor
+					$this->compressor,
+					$typeConverter->getBlockTranslator()->getBlockStateDictionary()->hasVariants() ? $this->world->getAdjacentChunks($chunkX, $chunkZ) : []
 				)
 			);
 			$this->caches[$chunkHash][$protocolId = $typeConverter->getProtocolId()] = $promise;
@@ -259,6 +260,13 @@ class ChunkCache implements ChunkListener{
 	 */
 	public function onChunkChanged(int $chunkX, int $chunkZ, Chunk $chunk) : void{
 		$this->destroyOrRestart($chunkX, $chunkZ);
+		for($x = -1; $x <= 1; ++$x){
+			for($z = -1; $z <= 1; ++$z){
+				if($x !== 0 || $z !== 0){
+					$this->destroy($chunkX + $x, $chunkZ + $z);
+				}
+			}
+		}
 	}
 
 	/**

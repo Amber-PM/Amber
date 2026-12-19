@@ -26,6 +26,7 @@ namespace pocketmine\command\defaults;
 use pocketmine\command\Command;
 use pocketmine\command\CommandSender;
 use pocketmine\command\OverloadedCommand;
+use pocketmine\command\overload\PlayerArgumentParser;
 use pocketmine\command\overload\StringArgumentParser;
 use pocketmine\lang\KnownTranslationFactory;
 use pocketmine\permission\DefaultPermissionNames;
@@ -61,7 +62,7 @@ class GamemodeCommand extends OverloadedCommand{
 		$this->addOverload(
 			fn(CommandSender $sender, string $mode, Player $target) => $this->applyGamemode($sender, $target, $mode),
 			DefaultPermissionNames::COMMAND_GAMEMODE_OTHER,
-			["mode" => $modeParser]
+			["mode" => $modeParser, "target" => new PlayerArgumentParser(true)]
 		);
 	}
 

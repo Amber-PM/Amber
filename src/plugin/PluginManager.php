@@ -25,10 +25,12 @@ namespace pocketmine\plugin;
 
 use pocketmine\event\Cancellable;
 use pocketmine\event\Event;
+use pocketmine\event\EventHandler;
 use pocketmine\event\EventPriority;
 use pocketmine\event\HandlerListManager;
 use pocketmine\event\Listener;
 use pocketmine\event\ListenerMethodTags;
+use pocketmine\event\NotHandler;
 use pocketmine\event\plugin\PluginDisableEvent;
 use pocketmine\event\plugin\PluginEnableEvent;
 use pocketmine\event\RegisteredListener;
@@ -563,8 +565,7 @@ class PluginManager{
 		if($method->isStatic() || !$method->getDeclaringClass()->implementsInterface(Listener::class)){
 			return null;
 		}
-		$tags = Utils::parseDocComment((string) $method->getDocComment());
-		if(isset($tags[ListenerMethodTags::NOT_HANDLER])){
+		if($this->isMarkedNotHandler($method)){
 			return null;
 		}
 
@@ -601,44 +602,135 @@ class PluginManager{
 		}
 
 		$reflection = new \ReflectionClass(get_class($listener));
-		foreach($reflection->getMethods(\ReflectionMethod::IS_PUBLIC) as $method){
+		//all or nothing
+		$registrations = [];
+		foreach($reflection->getMethods() as $method){
+			$hasHandlerAttribute = $method->getAttributes(EventHandler::class) !== [];
+			if(!$method->isPublic()){
+				if($hasHandlerAttribute){
+					throw new PluginException(sprintf(
+						"Method %s::%s() has #[%s] but is not public",
+						$method->getDeclaringClass()->getName(),
+						$method->getName(),
+						EventHandler::class
+					));
+				}
+				continue;
+			}
 			$tags = Utils::parseDocComment((string) $method->getDocComment());
-			if(isset($tags[ListenerMethodTags::NOT_HANDLER]) || ($eventClass = $this->getEventsHandledBy($method)) === null){
+			if($hasHandlerAttribute && $this->isMarkedNotHandler($method)){
+				throw new PluginException(sprintf(
+					"Event handler %s::%s() can't be both #[%s] and not a handler (@%s or #[%s])",
+					$method->getDeclaringClass()->getName(),
+					$method->getName(),
+					EventHandler::class,
+					ListenerMethodTags::NOT_HANDLER,
+					NotHandler::class
+				));
+			}
+			if(($eventClass = $this->getEventsHandledBy($method)) === null){
+				if($hasHandlerAttribute){
+					throw new PluginException(sprintf(
+						"Method %s::%s() has #[%s] but is not an event handler: it must be a non-static method of a Listener with exactly one parameter of an Event type",
+						$method->getDeclaringClass()->getName(),
+						$method->getName(),
+						EventHandler::class
+					));
+				}
 				continue;
 			}
 			$handlerClosure = $method->getClosure($listener);
 			if($handlerClosure === null) throw new AssumptionFailedError("This should never happen");
 
-			try{
-				$priority = isset($tags[ListenerMethodTags::PRIORITY]) ? EventPriority::fromString($tags[ListenerMethodTags::PRIORITY]) : EventPriority::NORMAL;
-			}catch(\InvalidArgumentException $e){
-				throw new PluginException("Event handler " . Utils::getNiceClosureName($handlerClosure) . "() declares invalid/unknown priority \"" . $tags[ListenerMethodTags::PRIORITY] . "\"");
-			}
+			[$priority, $handleCancelled] = $hasHandlerAttribute ?
+				$this->readHandlerAttribute($method, $eventClass, $tags, $handlerClosure) :
+				$this->readHandlerTags($eventClass, $tags, $handlerClosure);
 
-			$handleCancelled = false;
-			if(isset($tags[ListenerMethodTags::HANDLE_CANCELLED])){
-				if(!is_a($eventClass, Cancellable::class, true)){
-					throw new PluginException(sprintf(
-						"Event handler %s() declares @%s for non-cancellable event of type %s",
-						Utils::getNiceClosureName($handlerClosure),
-						ListenerMethodTags::HANDLE_CANCELLED,
-						$eventClass
-					));
-				}
-				switch(strtolower($tags[ListenerMethodTags::HANDLE_CANCELLED])){
-					case "true":
-					case "":
-						$handleCancelled = true;
-						break;
-					case "false":
-						break;
-					default:
-						throw new PluginException("Event handler " . Utils::getNiceClosureName($handlerClosure) . "() declares invalid @" . ListenerMethodTags::HANDLE_CANCELLED . " value \"" . $tags[ListenerMethodTags::HANDLE_CANCELLED] . "\"");
-				}
-			}
+			$registrations[] = [$eventClass, $handlerClosure, $priority, $handleCancelled];
+		}
 
+		foreach($registrations as [$eventClass, $handlerClosure, $priority, $handleCancelled]){
 			$this->registerEvent($eventClass, $handlerClosure, $priority, $plugin, $handleCancelled);
 		}
+	}
+
+	private function isMarkedNotHandler(\ReflectionMethod $method) : bool{
+		if($method->getAttributes(NotHandler::class) !== []){
+			return true;
+		}
+		$tags = Utils::parseDocComment((string) $method->getDocComment());
+		return isset($tags[ListenerMethodTags::NOT_HANDLER]);
+	}
+
+	/**
+	 * @param string[] $tags
+	 * @phpstan-param class-string<Event> $eventClass
+	 * @phpstan-return array{int, bool}
+	 *
+	 * @throws PluginException
+	 */
+	private function readHandlerAttribute(\ReflectionMethod $method, string $eventClass, array $tags, \Closure $handlerClosure) : array{
+		$name = Utils::getNiceClosureName($handlerClosure);
+		foreach([ListenerMethodTags::PRIORITY, ListenerMethodTags::HANDLE_CANCELLED] as $tag){
+			if(isset($tags[$tag])){
+				throw new PluginException("Event handler $name() declares both #[" . EventHandler::class . "] and @$tag, use only the attribute");
+			}
+		}
+
+		try{
+			$options = $method->getAttributes(EventHandler::class)[0]->newInstance();
+		}catch(\Error | \InvalidArgumentException $e){
+			throw new PluginException("Event handler $name() declares an invalid #[" . EventHandler::class . "]: " . $e->getMessage(), 0, $e);
+		}
+
+		if($options->handleCancelled && !is_a($eventClass, Cancellable::class, true)){
+			throw new PluginException(sprintf(
+				"Event handler %s() declares handleCancelled for non-cancellable event of type %s",
+				$name,
+				$eventClass
+			));
+		}
+
+		return [$options->priority, $options->handleCancelled];
+	}
+
+	/**
+	 * @param string[] $tags
+	 * @phpstan-param class-string<Event> $eventClass
+	 * @phpstan-return array{int, bool}
+	 *
+	 * @throws PluginException
+	 */
+	private function readHandlerTags(string $eventClass, array $tags, \Closure $handlerClosure) : array{
+		try{
+			$priority = isset($tags[ListenerMethodTags::PRIORITY]) ? EventPriority::fromString($tags[ListenerMethodTags::PRIORITY]) : EventPriority::NORMAL;
+		}catch(\InvalidArgumentException $e){
+			throw new PluginException("Event handler " . Utils::getNiceClosureName($handlerClosure) . "() declares invalid/unknown priority \"" . $tags[ListenerMethodTags::PRIORITY] . "\"");
+		}
+
+		$handleCancelled = false;
+		if(isset($tags[ListenerMethodTags::HANDLE_CANCELLED])){
+			if(!is_a($eventClass, Cancellable::class, true)){
+				throw new PluginException(sprintf(
+					"Event handler %s() declares @%s for non-cancellable event of type %s",
+					Utils::getNiceClosureName($handlerClosure),
+					ListenerMethodTags::HANDLE_CANCELLED,
+					$eventClass
+				));
+			}
+			switch(strtolower($tags[ListenerMethodTags::HANDLE_CANCELLED])){
+				case "true":
+				case "":
+					$handleCancelled = true;
+					break;
+				case "false":
+					break;
+				default:
+					throw new PluginException("Event handler " . Utils::getNiceClosureName($handlerClosure) . "() declares invalid @" . ListenerMethodTags::HANDLE_CANCELLED . " value \"" . $tags[ListenerMethodTags::HANDLE_CANCELLED] . "\"");
+			}
+		}
+
+		return [$priority, $handleCancelled];
 	}
 
 	/**

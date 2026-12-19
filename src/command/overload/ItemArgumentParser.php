@@ -20,6 +20,10 @@ final class ItemArgumentParser implements ArgumentParser{
 		return "item";
 	}
 
+	public function getHint() : ParameterHint{
+		return ParameterHint::item();
+	}
+
 	public function parse(array $tokens, CommandSender $sender, array $previousValues) : ParseResult{
 		$token = $tokens[0];
 		try{

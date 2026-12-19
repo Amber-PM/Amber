@@ -26,10 +26,12 @@ namespace pocketmine\network\mcpe\serializer;
 use pmmp\encoding\Byte;
 use pmmp\encoding\ByteBufferWriter;
 use pmmp\encoding\VarInt;
+use pocketmine\block\Block;
 use pocketmine\block\tile\Spawnable;
 use pocketmine\data\bedrock\BiomeIds;
 use pocketmine\data\bedrock\LegacyBiomeIdToStringIdMap;
 use pocketmine\nbt\TreeRoot;
+use pocketmine\network\mcpe\convert\BlockConnections;
 use pocketmine\network\mcpe\convert\BlockTranslator;
 use pocketmine\network\mcpe\convert\TypeConverter;
 use pocketmine\network\mcpe\protocol\serializer\NetworkNbtSerializer;
@@ -37,6 +39,7 @@ use pocketmine\network\mcpe\protocol\types\DimensionIds;
 use pocketmine\world\format\Chunk;
 use pocketmine\world\format\PalettedBlockArray;
 use pocketmine\world\format\SubChunk;
+use pocketmine\world\World;
 use function count;
 
 final class ChunkSerializer{
@@ -83,9 +86,11 @@ final class ChunkSerializer{
 
 	/**
 	 * @phpstan-param DimensionIds::* $dimensionId
+	 * @param (Chunk|null)[] $adjacentChunks
+	 * @phpstan-param array<int, Chunk|null> $adjacentChunks
 	 * @return string[]
 	 */
-	public static function serializeSubChunks(Chunk $chunk, int $dimensionId, TypeConverter $typeConverter) : array{
+	public static function serializeSubChunks(Chunk $chunk, int $dimensionId, TypeConverter $typeConverter, array $adjacentChunks = []) : array{
 		$stream = new ByteBufferWriter();
 		$subChunks = [];
 
@@ -95,7 +100,13 @@ final class ChunkSerializer{
 		[$minSubChunkIndex, ] = self::getDimensionChunkBounds($dimensionId);
 		for($y = $minSubChunkIndex; $writtenCount < $subChunkCount; ++$y, ++$writtenCount){
 			$stream->clear();
-			self::serializeSubChunk($chunk->getSubChunk($y), $typeConverter->getBlockTranslator(), $stream, false);
+			$getStateId = function(int $x, int $blockY, int $z) use ($chunk, $adjacentChunks, $y) : int{
+				$offsetX = $x >> Chunk::COORD_BIT_SIZE;
+				$offsetZ = $z >> Chunk::COORD_BIT_SIZE;
+				$target = $offsetX === 0 && $offsetZ === 0 ? $chunk : ($adjacentChunks[World::chunkHash($offsetX, $offsetZ)] ?? null);
+				return $target?->getSubChunk($y)->getBlockStateId($x & Chunk::COORD_MASK, $blockY, $z & Chunk::COORD_MASK) ?? Block::EMPTY_STATE_ID;
+			};
+			self::serializeSubChunk($chunk->getSubChunk($y), $typeConverter->getBlockTranslator(), $stream, false, $getStateId);
 			$subChunks[] = $stream->getData();
 		}
 
@@ -104,11 +115,13 @@ final class ChunkSerializer{
 
 	/**
 	 * @phpstan-param DimensionIds::* $dimensionId
+	 * @param (Chunk|null)[] $adjacentChunks
+	 * @phpstan-param array<int, Chunk|null> $adjacentChunks
 	 */
-	public static function serializeFullChunk(Chunk $chunk, int $dimensionId, TypeConverter $typeConverter, ?string $tiles = null) : string{
+	public static function serializeFullChunk(Chunk $chunk, int $dimensionId, TypeConverter $typeConverter, ?string $tiles = null, array $adjacentChunks = []) : string{
 		$stream = new ByteBufferWriter();
 
-		foreach(self::serializeSubChunks($chunk, $dimensionId, $typeConverter) as $subChunk){
+		foreach(self::serializeSubChunks($chunk, $dimensionId, $typeConverter, $adjacentChunks) as $subChunk){
 			$stream->writeByteArray($subChunk);
 		}
 
@@ -145,7 +158,10 @@ final class ChunkSerializer{
 		}
 	}
 
-	public static function serializeSubChunk(SubChunk $subChunk, BlockTranslator $blockTranslator, ByteBufferWriter $stream, bool $persistentBlockStates) : void{
+	/**
+	 * @phpstan-param (\Closure(int, int, int) : int)|null $getStateId
+	 */
+	public static function serializeSubChunk(SubChunk $subChunk, BlockTranslator $blockTranslator, ByteBufferWriter $stream, bool $persistentBlockStates, ?\Closure $getStateId = null) : void{
 		$layers = $subChunk->getBlockLayers();
 		Byte::writeUnsigned($stream, 8); //version
 
@@ -153,7 +169,11 @@ final class ChunkSerializer{
 
 		$blockStateDictionary = $blockTranslator->getBlockStateDictionary();
 
-		foreach($layers as $blocks){
+		foreach($layers as $layer => $blocks){
+			$networkIds = null;
+			if($layer === 0 && $getStateId !== null && $blockStateDictionary->hasVariants()){
+				[$blocks, $networkIds] = self::connectBlocks($blocks, $blockTranslator, $getStateId);
+			}
 			$bitsPerBlock = $blocks->getBitsPerBlock();
 			$words = $blocks->getWordArray();
 			Byte::writeUnsigned($stream, ($bitsPerBlock << 1) | ($persistentBlockStates ? 0 : 1));
@@ -167,7 +187,7 @@ final class ChunkSerializer{
 				$nbtSerializer = new NetworkNbtSerializer();
 				foreach($palette as $p){
 					//TODO: introduce a binary cache for this
-					$state = $blockStateDictionary->generateDataFromStateId($blockTranslator->internalIdToNetworkId($p));
+					$state = $blockStateDictionary->generateDataFromStateId($networkIds[$p] ?? $blockTranslator->internalIdToNetworkId($p));
 					if($state === null){
 						$state = $blockTranslator->getFallbackStateData();
 					}
@@ -178,10 +198,52 @@ final class ChunkSerializer{
 				//we would use writeSignedIntArray() here, but the gains of writing in batch are negated by the cost of
 				//allocating a temporary array for the mapped palette IDs, especially for small palettes
 				foreach($palette as $p){
-					VarInt::writeSignedInt($stream, $blockTranslator->internalIdToNetworkId($p));
+					VarInt::writeSignedInt($stream, $networkIds[$p] ?? $blockTranslator->internalIdToNetworkId($p));
 				}
 			}
 		}
+	}
+
+	/**
+	 * @phpstan-param \Closure(int, int, int) : int $getStateId
+	 * @return array{PalettedBlockArray, array<int, int>|null}
+	 */
+	private static function connectBlocks(PalettedBlockArray $blocks, BlockTranslator $blockTranslator, \Closure $getStateId) : array{
+		$needed = false;
+		foreach($blocks->getPalette() as $stateId){
+			if(BlockConnections::isConnectable($stateId)){
+				$needed = true;
+				break;
+			}
+		}
+		if(!$needed){
+			return [$blocks, null];
+		}
+
+		$dictionary = $blockTranslator->getBlockStateDictionary();
+		$indexes = [];
+		$networkIds = [];
+		$result = new PalettedBlockArray(0);
+		for($x = 0; $x < 16; ++$x){
+			for($z = 0; $z < 16; ++$z){
+				for($y = 0; $y < 16; ++$y){
+					$stateId = $blocks->get($x, $y, $z);
+					$networkId = $blockTranslator->internalIdToNetworkId($stateId);
+					if(BlockConnections::isConnectable($stateId)){
+						$variant = BlockConnections::getVariant($stateId, fn(int $offsetX, int $offsetZ) : int => $getStateId($x + $offsetX, $y, $z + $offsetZ));
+						$networkId = $dictionary->lookupVariantStateId($networkId, $variant);
+					}
+					if(!isset($indexes[$networkId])){
+						$indexes[$networkId] = count($networkIds);
+						$networkIds[] = $networkId;
+					}
+					$result->set($x, $y, $z, $indexes[$networkId]);
+				}
+			}
+		}
+		$result->collectGarbage();
+
+		return [$result, $networkIds];
 	}
 
 	private static function serializeBiomePalette(PalettedBlockArray $biomePalette, LegacyBiomeIdToStringIdMap $biomeIdMap, ByteBufferWriter $stream) : void{

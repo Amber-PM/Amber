@@ -6,8 +6,6 @@ namespace pocketmine\command\overload;
 
 use pocketmine\command\CommandSender;
 use pocketmine\command\overload\attribute\ParserAttribute;
-use pocketmine\math\Vector3;
-use pocketmine\player\Player;
 use ReflectionAttribute;
 use ReflectionFunction;
 use ReflectionNamedType;
@@ -104,15 +102,7 @@ final class CommandOverload{
 	}
 
 	private static function createDefaultParser(string $typeName) : ArgumentParser{
-		return match($typeName){
-			"int" => new IntegerArgumentParser(),
-			"float" => new FloatArgumentParser(),
-			"string" => new StringArgumentParser(),
-			"bool" => new BoolArgumentParser(),
-			Player::class => new PlayerArgumentParser(),
-			Vector3::class => new Vector3ArgumentParser(),
-			default => throw new RuntimeException("No default argument parser registered for type $typeName"),
-		};
+		return ArgumentTypes::create($typeName) ?? throw new RuntimeException("No default argument parser registered for type $typeName");
 	}
 
 	public function getParameterDefinitions() : array{
@@ -152,8 +142,8 @@ final class CommandOverload{
 
 	public function tryParse(CommandSender $sender, array $tokens) : ParseAttempt{
 		$tokenCount = count($tokens);
-		if($tokenCount < $this->minTokens || $tokenCount > $this->getMaxTokens()){
-			return ParseAttempt::fail("Wrong number of arguments");
+		if($tokenCount > $this->getMaxTokens()){
+			return ParseAttempt::fail();
 		}
 
 		$values = [];
@@ -163,18 +153,20 @@ final class CommandOverload{
 		foreach($this->parsers as $i => $parser){
 			$isGreedy = $parser instanceof GreedyStringArgumentParser;
 			$consumed = $isGreedy ? $remaining : $parser->getConsumedTokens();
-			if(!$isGreedy && $this->optional[$i] && $remaining < $consumed){
+			if($this->optional[$i] && $remaining === 0){
 				break;
 			}
 
 			$slice = array_slice($tokens, $offset, $consumed);
 			if(!$isGreedy && count($slice) < $consumed){
-				return ParseAttempt::fail("Wrong number of arguments");
+				return ParseAttempt::fail(failedAt: $offset);
 			}
 
 			$result = $parser->parse($slice, $sender, $values);
 			if(!$result->isOk()){
-				return ParseAttempt::fail($result->getError());
+				$hint = $parser->getHint();
+				$unknownOption = $hint->getType() === ParameterHintType::OPTIONS && StringArgumentParser::matchValue($slice[0], $hint->getOptions()) === null;
+				return ParseAttempt::fail($result->getError(), $offset, $unknownOption ? $hint->getOptions() : []);
 			}
 
 			$values[] = $result->getValue();
@@ -186,6 +178,36 @@ final class CommandOverload{
 	}
 
 	public function call(CommandSender $sender, array $values) : mixed{
+		//omitted arguments still have to be passed, as a nullable parameter may not declare a default
+		$omitted = array_slice((new ReflectionFunction($this->handler))->getParameters(), 1 + count($values));
+		foreach($omitted as $parameter){
+			if($parameter->isVariadic()){
+				break;
+			}
+			$values[] = $parameter->isDefaultValueAvailable() ? $parameter->getDefaultValue() : null;
+		}
+
+		return $this->invoke($sender, $values, 0);
+	}
+
+	private function invoke(CommandSender $sender, array $values, int $from) : mixed{
+		for($i = $from; $i < count($values); $i++){
+			if(!($values[$i] instanceof PlayerSelection)){
+				continue;
+			}
+
+			$succeeded = true;
+			foreach($values[$i]->getPlayers() as $player){
+				if(!$player->isConnected()){
+					continue;
+				}
+				$values[$i] = $player;
+				$succeeded = ($this->invoke($sender, $values, $i + 1) ?? true) !== false && $succeeded;
+			}
+
+			return $succeeded;
+		}
+
 		return call_user_func_array($this->handler, [$sender, ...$values]);
 	}
 }

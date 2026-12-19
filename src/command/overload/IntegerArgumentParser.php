@@ -23,6 +23,10 @@ final class IntegerArgumentParser implements ArgumentParser{
 		return "int";
 	}
 
+	public function getHint() : ParameterHint{
+		return ParameterHint::int();
+	}
+
 	public function parse(array $tokens, CommandSender $sender, array $previousValues) : ParseResult{
 		$token = $tokens[0];
 		if(preg_match('/^[-+]?\d+$/', $token) !== 1){

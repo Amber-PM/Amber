@@ -58,7 +58,7 @@ class EffectCommand extends OverloadedCommand{
 			fn(CommandSender $sender, Player $target, string $effect, ?string $duration = null, ?int $amplifier = null, ?bool $hideParticles = null)
 				=> $this->applyEffect($sender, $target, $effect, $duration, $amplifier, $hideParticles),
 			explicitParsers: [
-				"target" => new PlayerOrSelfArgumentParser(),
+				"target" => new PlayerOrSelfArgumentParser(true),
 				"effect" => $effectOrClearParser,
 				"amplifier" => new IntegerArgumentParser(min: 0, max: 255)
 			]

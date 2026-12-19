@@ -49,7 +49,7 @@ class KillCommand extends OverloadedCommand{
 		$this->addOverload(fn(Player $sender) => $this->kill($sender, $sender));
 		$this->addOverload(
 			fn(CommandSender $sender, Player $target) => $this->kill($sender, $target),
-			explicitParsers: ["target" => new PlayerOrSelfArgumentParser()]
+			explicitParsers: ["target" => new PlayerOrSelfArgumentParser(true)]
 		);
 	}
 

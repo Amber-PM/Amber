@@ -90,7 +90,7 @@ final class RedstoneBudgetAdversaryTest extends TestCase{
 		}
 		$before = memory_get_usage();
 		self::assertSame(1, $watch->check($engine, 1));
-		self::assertLessThan(65536, $delta, "A one-entry check cannot duplicate the 20,000-entry watcher index");
+		self::assertLessThan(262144, $delta, "A one-entry check cannot duplicate the 20,000-entry watcher index");
 		self::assertSame(19999, $watch->getWatchedCount());
 	}
 

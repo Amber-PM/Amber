@@ -17,6 +17,10 @@ final class GreedyStringArgumentParser implements ArgumentParser{
 		return "text";
 	}
 
+	public function getHint() : ParameterHint{
+		return ParameterHint::text();
+	}
+
 	public function parse(array $tokens, CommandSender $sender, array $previousValues) : ParseResult{
 		return ParseResult::ok(implode(" ", $tokens));
 	}

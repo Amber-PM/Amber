@@ -54,7 +54,7 @@ class GiveCommand extends OverloadedCommand{
 		$this->addOverload(
 			fn(CommandSender $sender, Player $target, Item $item, ?int $count = null, string $nbt = "") => $this->give($sender, $target, $item, $count, $nbt),
 			explicitParsers: [
-				"target" => new PlayerOrSelfArgumentParser(),
+				"target" => new PlayerOrSelfArgumentParser(true),
 				"item" => new ItemArgumentParser(),
 				"count" => new IntegerArgumentParser(1, 32767),
 				"nbt" => new GreedyStringArgumentParser()

@@ -176,7 +176,7 @@ class Wolf extends TameableAnimal{
 			return false;
 		}
 		$typeId = $target::getNetworkTypeId();
-		if($typeId === EntityIds::CREEPER || $typeId === "minecraft:creeper" || ($target instanceof Living && strtolower($target->getName()) === "creeper")){
+		if($typeId === EntityIds::CREEPER || $typeId === "minecraft:creeper" || strtolower($target->getName()) === "creeper"){
 			return false;
 		}
 		if($this->isTamed()){

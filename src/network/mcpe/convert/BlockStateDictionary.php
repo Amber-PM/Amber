@@ -61,6 +61,12 @@ final class BlockStateDictionary{
 	private array $stateDataToStateIdLookup = [];
 
 	/**
+	 * @var int[][]
+	 * @phpstan-var array<int, array<int, int>>
+	 */
+	private array $variants = [];
+
+	/**
 	 * @var int[][]|null
 	 * @phpstan-var array<string, array<int, int>|int>|null
 	 */
@@ -81,6 +87,13 @@ final class BlockStateDictionary{
 				continue; //keep the default state (listed first) for server lookups
 			}
 			$table[$stateNbt->getStateName()][$raw] = $stateId;
+		}
+
+		foreach($this->states as $stateId => $stateNbt){
+			if($stateNbt->hasStrippedProperties()){
+				$baseId = $table[$stateNbt->getStateName()][$stateNbt->getRawStateProperties()];
+				$this->variants[$baseId][self::encodeVariant($stateNbt->generateStateData())] = $stateId;
+			}
 		}
 
 		//setup fast path for stateless blocks
@@ -105,6 +118,39 @@ final class BlockStateDictionary{
 				$this->stateDataToStateIdLookup[$skull] = $standardSkull;
 			}
 		}
+	}
+
+	private static function encodeVariant(BlockStateData $data) : int{
+		$states = $data->getStates();
+		$corner = $states["minecraft:corner"] ?? null;
+		if($corner !== null){
+			return match($corner->getValue()){
+				"inner_left" => BlockConnections::CORNER_INNER_LEFT,
+				"inner_right" => BlockConnections::CORNER_INNER_RIGHT,
+				"outer_left" => BlockConnections::CORNER_OUTER_LEFT,
+				"outer_right" => BlockConnections::CORNER_OUTER_RIGHT,
+				default => BlockConnections::CORNER_NONE
+			};
+		}
+
+		$variant = 0;
+		foreach([
+			"minecraft:connection_north" => BlockConnections::NORTH,
+			"minecraft:connection_south" => BlockConnections::SOUTH,
+			"minecraft:connection_east" => BlockConnections::EAST,
+			"minecraft:connection_west" => BlockConnections::WEST,
+		] as $property => $bit){
+			if(($states[$property] ?? null)?->getValue() === 1){
+				$variant |= $bit;
+			}
+		}
+		return $variant;
+	}
+
+	public function hasVariants() : bool{ return count($this->variants) > 0; }
+
+	public function lookupVariantStateId(int $baseStateId, int $variant) : int{
+		return $this->variants[$baseStateId][$variant] ?? $baseStateId;
 	}
 
 	/**
