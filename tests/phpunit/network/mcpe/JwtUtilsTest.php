@@ -26,16 +26,19 @@ namespace pocketmine\network\mcpe;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use pocketmine\utils\Utils;
+use function base64_decode;
+use function openssl_pkey_get_details;
 use function openssl_pkey_new;
+use function preg_match;
 use function str_repeat;
 use const OPENSSL_KEYTYPE_EC;
 
 final class JwtUtilsTest extends TestCase{
 
-	private static function createKey() : \OpenSSLAsymmetricKey{
+	private static function createKey(string $curve = JwtUtils::BEDROCK_SIGNING_KEY_CURVE_NAME) : \OpenSSLAsymmetricKey{
 		return Utils::assumeNotFalse(openssl_pkey_new([
 			"private_key_type" => OPENSSL_KEYTYPE_EC,
-			"curve_name" => JwtUtils::BEDROCK_SIGNING_KEY_CURVE_NAME,
+			"curve_name" => $curve,
 			"config" => __DIR__ . "/nethernet/openssl.cnf"
 		]));
 	}
@@ -44,6 +47,15 @@ final class JwtUtilsTest extends TestCase{
 		$key = self::createKey();
 		$jwt = JwtUtils::create(["alg" => "ES384"], [], $key);
 		self::assertTrue(JwtUtils::verify($jwt, JwtUtils::emitDerPublicKey($key), ec: true));
+	}
+
+	public function testKeyOnAnotherCurveIsRejected() : void{
+		$key = self::createKey("prime256v1");
+		$jwt = JwtUtils::create(["alg" => "ES384"], [], $key);
+		self::assertSame(1, preg_match("#-----\n(.+)\n-----#s", Utils::assumeNotFalse(openssl_pkey_get_details($key))["key"], $matches));
+		$this->expectException(JwtException::class);
+		$this->expectExceptionMessage("curve");
+		JwtUtils::verify($jwt, (string) base64_decode($matches[1], true), ec: true);
 	}
 
 	/**

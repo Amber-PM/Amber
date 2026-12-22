@@ -212,10 +212,18 @@ final class JwtUtils{
 		$rawSignature = self::b64UrlDecode($signature);
 		$derSignature = $ec ? self::rawSignatureToDer($rawSignature) : $rawSignature;
 
+		$signingKey = self::parseDerPublicKey($signingKeyDer);
+		if($ec){
+			$details = Utils::assumeNotFalse(openssl_pkey_get_details($signingKey), "Failed to get details from OpenSSL key resource");
+			if(($details["ec"]["curve_name"] ?? null) !== self::BEDROCK_SIGNING_KEY_CURVE_NAME){
+				throw new JwtException("Signing key must be an EC key on the " . self::BEDROCK_SIGNING_KEY_CURVE_NAME . " curve");
+			}
+		}
+
 		$v = openssl_verify(
 			$header . '.' . $body,
 			$derSignature,
-			self::parseDerPublicKey($signingKeyDer),
+			$signingKey,
 			$ec ? self::SIGNATURE_ALGORITHM : OPENSSL_ALGO_SHA256
 		);
 		switch($v){
