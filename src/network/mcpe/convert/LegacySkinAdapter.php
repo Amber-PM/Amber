@@ -33,9 +33,14 @@ use function json_decode;
 use function json_encode;
 use function random_bytes;
 use function str_repeat;
+use function strlen;
 use const JSON_THROW_ON_ERROR;
 
 class LegacySkinAdapter implements SkinAdapter{
+	/**
+	 * Geometry is kept in memory and sent to every player on the server.
+	 */
+	private const MAX_GEOMETRY_DATA_LENGTH = 256 * 1024;
 
 	/**
 	 * @phpstan-var \WeakMap<Skin, SkinData>
@@ -84,6 +89,11 @@ class LegacySkinAdapter implements SkinAdapter{
 			throw new InvalidSkinException("Missing geometry name field");
 		}
 
-		return new Skin($data->getSkinId(), $data->getSkinImage()->getData(), $capeData, $geometryName, $data->getGeometryData());
+		$skin = new Skin($data->getSkinId(), $data->getSkinImage()->getData(), $capeData, $geometryName, $data->getGeometryData());
+		$geometryLength = strlen($skin->getGeometryData());
+		if($geometryLength > self::MAX_GEOMETRY_DATA_LENGTH){
+			throw new InvalidSkinException("Minified geometry data must be at most " . self::MAX_GEOMETRY_DATA_LENGTH . " bytes, but have $geometryLength bytes");
+		}
+		return $skin;
 	}
 }
