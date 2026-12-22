@@ -397,7 +397,7 @@ class CraftingTransaction extends InventoryTransaction
 						$created += $createdItem->getCount();
 					}
 				}
-				if ($created !== $result->getCount() * $repetitions) {
+				if ($created < $result->getCount() * $repetitions) {
 					throw $e;
 				}
 			}
