@@ -121,6 +121,7 @@ final class PistonMovement{
 			}
 			if($world->isChunkLoaded($source->getFloorX() >> 4, $source->getFloorZ() >> 4)){
 				$world->notifyNeighbourBlockUpdate($source);
+				$world->getRedstoneEngine()?->onBlockReplaced($source->getFloorX(), $source->getFloorY(), $source->getFloorZ());
 			}
 		}
 		$base = $world->getBlock($arm->getPosition());

@@ -34,6 +34,7 @@ use pocketmine\block\Air;
 use pocketmine\block\Block;
 use pocketmine\block\BlockTypeIds;
 use pocketmine\block\RuntimeBlockStateRegistry;
+use pocketmine\block\Slab;
 use pocketmine\block\Stair;
 use pocketmine\block\tile\Spawnable;
 use pocketmine\block\tile\Tile;
@@ -2622,6 +2623,9 @@ class World implements ChunkManager{
 		if($update){
 			$this->updateAllLight($x, $y, $z);
 			$this->internalNotifyNeighbourBlockUpdate($x, $y, $z);
+			if($block instanceof Slab || $oldStateId >> Block::INTERNAL_STATE_DATA_BITS !== $block->getTypeId()){
+				$this->redstone?->onBlockReplaced($x, $y, $z);
+			}
 		}
 
 		$this->timings->setBlock->stopTiming();
@@ -3258,6 +3262,7 @@ class World implements ChunkManager{
 		unset($this->blockCollisionBoxCache[$chunkHash]);
 		unset($this->changedBlocks[$chunkHash]);
 		$chunk->setTerrainDirty();
+		$this->redstone?->onChunkLoaded($chunkX, $chunkZ, $chunk);
 		$this->markTickingChunkForRecheck($chunkX, $chunkZ); //this replacement chunk may not meet the conditions for ticking
 
 		if(!$this->isChunkInUse($chunkX, $chunkZ)){
@@ -3475,7 +3480,7 @@ class World implements ChunkManager{
 			$this->chunks[$hash]->addTile($tile);
 			$this->hopperTicker?->onTileAdded($tile);
 			if($tile instanceof \pocketmine\block\tile\Comparator){
-				$this->redstone?->request($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ());
+				$this->redstone?->getLoadUpdates()->request($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ());
 			}
 			if($tile instanceof \pocketmine\block\tile\MovingBlock){
 				$this->movingBlocksByChunk[$hash][self::chunkBlockHash($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ())] = $tile;
@@ -3588,6 +3593,7 @@ class World implements ChunkManager{
 		unset($this->blockCollisionBoxCache[$chunkHash]);
 
 		$this->initChunk($x, $z, $chunkData, $chunk);
+		$this->redstone?->onChunkLoaded($x, $z, $chunk);
 
 		if(ChunkLoadEvent::hasHandlers()){
 			(new ChunkLoadEvent($this, $x, $z, $this->chunks[$chunkHash], false))->call();

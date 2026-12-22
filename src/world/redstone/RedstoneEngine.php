@@ -26,11 +26,13 @@ namespace pocketmine\world\redstone;
 use pocketmine\block\Block;
 use pocketmine\block\Redstone;
 use pocketmine\block\RedstoneTorch;
+use pocketmine\block\RedstoneWire;
 use pocketmine\block\utils\RedstoneReceiver;
 use pocketmine\block\utils\RedstoneSource;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
+use pocketmine\world\format\Chunk;
 use pocketmine\world\World;
 use function count;
 use function intdiv;
@@ -57,6 +59,9 @@ final class RedstoneEngine{
 	private array $lastPowered = [];
 	/** @var array<int, array<int, true>> unloaded chunk hash => block hashes waiting for it */
 	private array $parked = [];
+	/** @var array<int, true> queued blocks which only have their power recorded, see powerChanged() */
+	private array $recordOnly = [];
+	private bool $recordingPower = false;
 	private bool $active = false;
 	private int $processed = 0;
 	private int $currentTick = 0;
@@ -71,6 +76,7 @@ final class RedstoneEngine{
 	private WireNetwork $wires;
 	private TorchBurnout $torchBurnout;
 	private ContainerWatch $containerWatch;
+	private ChunkLoadUpdates $loadUpdates;
 
 	public function __construct(
 		private World $world,
@@ -83,6 +89,7 @@ final class RedstoneEngine{
 		$this->wires = new WireNetwork($this, $world);
 		$this->torchBurnout = new TorchBurnout();
 		$this->containerWatch = new ContainerWatch($world);
+		$this->loadUpdates = new ChunkLoadUpdates($this, $world);
 	}
 
 	public function getScheduler() : RedstoneScheduler{ return $this->scheduler; }
@@ -111,11 +118,13 @@ final class RedstoneEngine{
 		$this->queue = new \SplQueue();
 		$this->queued = [];
 		$this->parked = [];
+		$this->recordOnly = [];
 		$this->scheduler->clear();
 		$this->lastPowered = [];
 		$this->wires->clear();
 		$this->torchBurnout->clear();
 		$this->containerWatch->clear();
+		$this->loadUpdates->clear();
 	}
 
 	public function getWires() : WireNetwork{ return $this->wires; }
@@ -123,6 +132,8 @@ final class RedstoneEngine{
 	public function getTorchBurnout() : TorchBurnout{ return $this->torchBurnout; }
 
 	public function getContainerWatch() : ContainerWatch{ return $this->containerWatch; }
+
+	public function getLoadUpdates() : ChunkLoadUpdates{ return $this->loadUpdates; }
 
 	/** Positions evaluated since the engine was created. */
 	public function getProcessedCount() : int{ return $this->processed; }
@@ -146,10 +157,25 @@ final class RedstoneEngine{
 		$pos = $block->getPosition();
 		$hash = World::blockHash($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ());
 		$this->cancelEntityScan($pos);
+		if($block instanceof RedstoneWire){
+			$this->wires->addWireSubChunk($pos->getFloorX() >> 4, $pos->getFloorY() >> 4, $pos->getFloorZ() >> 4);
+		}
 		if($this->updatingReceiver !== $hash){
 			$this->scheduler->cancelSchedule($pos);
 		}
 		$this->torchBurnout->onBlockChanged($block);
+	}
+
+	/**
+	 * Called when a block is replaced by one of another type. Dust can change where it points without any neighbour
+	 * update of its own, so the dust and whatever it points at now, or stopped pointing at, are updated.
+	 */
+	public function onBlockReplaced(int $x, int $y, int $z) : void{
+		foreach($this->wires->getWiresShapedBy($x, $y, $z) as $wire){
+			$this->active = true;
+			$this->request($wire->getFloorX(), $wire->getFloorY(), $wire->getFloorZ());
+			$this->requestAround($wire);
+		}
 	}
 
 	public function cancelEntityScan(Vector3 $pos) : void{
@@ -161,7 +187,15 @@ final class RedstoneEngine{
 		}
 	}
 
+	public function onChunkLoaded(int $x, int $z, Chunk $chunk) : void{
+		if($this->loadUpdates->onChunkLoaded($x, $z, $chunk)){
+			$this->active = true;
+		}
+	}
+
 	public function onChunkUnloaded(int $x, int $z) : void{
+		$this->loadUpdates->onChunkUnloaded($x, $z);
+		$this->wires->removeWireChunk($x, $z);
 		unset($this->entityScans[World::chunkHash($x, $z)]);
 	}
 
@@ -211,6 +245,9 @@ final class RedstoneEngine{
 				$this->torchBurnout->forget($hash);
 			}
 			$this->request($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ());
+			if(self::isConductor($block)){
+				$this->requestComponentsAround($pos->getFloorX(), $pos->getFloorY(), $pos->getFloorZ());
+			}
 			return;
 		}
 		$this->cancelSchedule($pos);
@@ -237,6 +274,17 @@ final class RedstoneEngine{
 	}
 
 	/**
+	 * @internal
+	 * With $recordOnly, the block learns whether it is powered without reacting to it.
+	 */
+	public function requestAfterLoad(int $x, int $y, int $z, bool $recordOnly) : void{
+		if($recordOnly){
+			$this->recordOnly[World::blockHash($x, $y, $z)] = true;
+		}
+		$this->request($x, $y, $z);
+	}
+
+	/**
 	 * Queues the components a change of power at this position can reach: those beside it, and those beside the
 	 * conductors beside it.
 	 */
@@ -251,7 +299,8 @@ final class RedstoneEngine{
 			$block = $this->world->getBlockAt($x + $dx, $y + $dy, $z + $dz);
 			if(self::isComponent($block)){
 				$this->request($x + $dx, $y + $dy, $z + $dz);
-			}elseif(self::isConductor($block)){
+			}
+			if(self::isConductor($block)){
 				$this->requestComponentsAround($x + $dx, $y + $dy, $z + $dz);
 			}
 		}
@@ -294,7 +343,7 @@ final class RedstoneEngine{
 		}else{
 			unset($this->lastPowered[$hash]);
 		}
-		return $previous !== $powered;
+		return !$this->recordingPower && $previous !== $powered;
 	}
 
 	public function tick(int $currentTick) : void{
@@ -410,8 +459,14 @@ final class RedstoneEngine{
 			++$this->processed;
 			$this->budget->consume(1);
 			$block = $this->world->getBlockAt($x, $y, $z);
-			if($block instanceof RedstoneReceiver){
-				$block->onRedstoneUpdate($this);
+			$this->recordingPower = isset($this->recordOnly[$hash]);
+			unset($this->recordOnly[$hash]);
+			try{
+				if($block instanceof RedstoneReceiver){
+					$block->onRedstoneUpdate($this);
+				}
+			}finally{
+				$this->recordingPower = false;
 			}
 		}
 	}

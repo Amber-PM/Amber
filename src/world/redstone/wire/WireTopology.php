@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace pocketmine\world\redstone\wire;
 
 use pocketmine\block\Block;
+use pocketmine\block\BlockTypeIds;
 use pocketmine\block\Piston;
 use pocketmine\block\RedstoneRepeater;
 use pocketmine\block\RedstoneTorch;
@@ -33,13 +34,36 @@ use pocketmine\block\utils\RedstoneSource;
 use pocketmine\block\utils\SlabType;
 use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
+use pocketmine\world\format\Chunk;
+use pocketmine\world\format\SubChunk;
 use pocketmine\world\redstone\RedstoneEngine;
 use pocketmine\world\World;
 use function count;
 
 final class WireTopology{
 	private const HORIZONTAL = [Facing::NORTH, Facing::SOUTH, Facing::WEST, Facing::EAST];
+
+	/** @var array<int, array<int, true>> chunk hash => Y of the subchunks that may have dust */
+	private array $wireChunks = [];
+
 	public function __construct(private RedstoneEngine $engine, private World $world){}
+
+	public function addWireSubChunk(int $chunkX, int $subChunkY, int $chunkZ) : void{
+		$this->wireChunks[World::chunkHash($chunkX, $chunkZ)][$subChunkY] = true;
+	}
+
+	private function mayHaveWires(int $chunkHash, int $y) : bool{
+		$subChunks = $this->wireChunks[$chunkHash] ?? null;
+		return $subChunks !== null && (isset($subChunks[($y - 1) >> SubChunk::COORD_BIT_SIZE]) || isset($subChunks[($y + 1) >> SubChunk::COORD_BIT_SIZE]));
+	}
+
+	public function removeWireChunk(int $chunkX, int $chunkZ) : void{
+		unset($this->wireChunks[World::chunkHash($chunkX, $chunkZ)]);
+	}
+
+	public function clear() : void{
+		$this->wireChunks = [];
+	}
 
 	public function getDirections(RedstoneWire $wire) : array{
 		$pos = $wire->getPosition();
@@ -67,6 +91,43 @@ final class WireTopology{
 			}
 		}
 		return $directions;
+	}
+
+	/**
+	 * Dust whose shape depends on the block at the position.
+	 *
+	 * @return Vector3[]
+	 */
+	public function getWiresShapedBy(int $x, int $y, int $z) : array{
+		if($this->wireChunks === []){
+			return [];
+		}
+		$localX = $x & Chunk::COORD_MASK;
+		$localZ = $z & Chunk::COORD_MASK;
+		if(
+			$localX > 0 && $localX < Chunk::COORD_MASK && $localZ > 0 && $localZ < Chunk::COORD_MASK &&
+			!$this->mayHaveWires(World::chunkHash($x >> Chunk::COORD_BIT_SIZE, $z >> Chunk::COORD_BIT_SIZE), $y)
+		){
+			return [];
+		}
+		$wires = [];
+		foreach(Facing::OFFSET as [$dx, $dy, $dz]){
+			$chunkX = ($x + $dx) >> Chunk::COORD_BIT_SIZE;
+			$chunkZ = ($z + $dz) >> Chunk::COORD_BIT_SIZE;
+			$chunk = $this->mayHaveWires(World::chunkHash($chunkX, $chunkZ), $y) ? $this->world->getChunk($chunkX, $chunkZ) : null;
+			if($chunk === null){
+				continue;
+			}
+			foreach($dy === 0 ? [$y - 1, $y, $y + 1] : [$y + $dy] as $wireY){
+				if(
+					$this->world->isInWorld($x + $dx, $wireY, $z + $dz) &&
+					$chunk->getBlockStateId(($x + $dx) & Chunk::COORD_MASK, $wireY, ($z + $dz) & Chunk::COORD_MASK) >> Block::INTERNAL_STATE_DATA_BITS === BlockTypeIds::REDSTONE_WIRE
+				){
+					$wires[] = new Vector3($x + $dx, $wireY, $z + $dz);
+				}
+			}
+		}
+		return $wires;
 	}
 
 	private static function isSlab(Block $block) : bool{

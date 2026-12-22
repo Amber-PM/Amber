@@ -60,7 +60,11 @@ class RedstoneTorch extends Torch implements Lightable, RedstoneSource, DelayedR
 		if($engine->getTorchBurnout()->isBurntOut($this->position, $engine->getCurrentTick())){
 			return false;
 		}
-		return $engine->getPowerIntoBlock($this->position->getSide(Facing::opposite($this->facing)), false) === 0;
+		$support = $this->position->getSide(Facing::opposite($this->facing));
+		if(!$engine->getWorld()->isChunkLoaded($support->getFloorX() >> 4, $support->getFloorZ() >> 4)){
+			return $this->lit;
+		}
+		return !RedstoneEngine::isConductor($engine->getWorld()->getBlock($support)) || $engine->getPowerIntoBlock($support, false) === 0;
 	}
 
 	public function onRedstoneUpdate(RedstoneEngine $engine) : void{

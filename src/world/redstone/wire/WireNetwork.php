@@ -113,6 +113,7 @@ class WireNetwork{
 		$this->continuationOwner = [];
 		$this->continuationAliases = [];
 		$this->continuationAliasSources = [];
+		$this->topology->clear();
 	}
 
 	public function invalidate(int $hash) : void{
@@ -540,6 +541,19 @@ class WireNetwork{
 
 	public function getTransmittedWireNeighbours(Vector3 $pos) : array{
 		return $this->topology->getTransmittedWireNeighbours($pos);
+	}
+
+	public function addWireSubChunk(int $chunkX, int $subChunkY, int $chunkZ) : void{
+		$this->topology->addWireSubChunk($chunkX, $subChunkY, $chunkZ);
+	}
+
+	public function removeWireChunk(int $chunkX, int $chunkZ) : void{
+		$this->topology->removeWireChunk($chunkX, $chunkZ);
+	}
+
+	/** @return Vector3[] */
+	public function getWiresShapedBy(int $x, int $y, int $z) : array{
+		return $this->topology->getWiresShapedBy($x, $y, $z);
 	}
 
 	private function isSettlingAreaLoaded(int $x, int $z, int $radius) : bool{
