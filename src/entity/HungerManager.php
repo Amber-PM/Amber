@@ -214,9 +214,16 @@ class HungerManager{
 			}
 		}
 
-		if($food <= 6){
+		if(!$this->canSprint()){
 			$this->entity->setSprinting(false);
 		}
+	}
+
+	/**
+	 * Returns whether the entity has enough food to sprint.
+	 */
+	public function canSprint() : bool{
+		return !$this->enabled || $this->getFood() > 6;
 	}
 
 	public function isEnabled() : bool{
