@@ -51,6 +51,7 @@ use pocketmine\nbt\UnexpectedTagTypeException;
 use pocketmine\network\mcpe\NetworkBroadcastUtils;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
 use pocketmine\network\mcpe\protocol\LevelChunkPacket;
+use pocketmine\network\mcpe\protocol\PacketDecodeException;
 use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use pocketmine\network\mcpe\protocol\serializer\ItemTypeDictionary;
 use pocketmine\network\mcpe\protocol\serializer\PacketBatch;
@@ -427,7 +428,7 @@ class TypeConverter{
 		if($compound !== null){
 			try{
 				$itemResult->setNamedTag($compound);
-			}catch(NbtException $e){
+			}catch(NbtException|SavedDataLoadingException $e){
 				throw TypeConversionException::wrap($e, "Bad itemstack NBT data");
 			}
 		}
@@ -494,8 +495,12 @@ class TypeConverter{
 
 	public function deserializeItemStackExtraData(string $extraData, int $id) : ItemStackExtraData{
 		$extraDataDeserializer = new ByteBufferReader($extraData);
-		return $id === $this->shieldRuntimeId ?
-			ItemStackExtraDataShield::read($extraDataDeserializer) :
-			ItemStackExtraData::read($extraDataDeserializer);
+		try{
+			return $id === $this->shieldRuntimeId ?
+				ItemStackExtraDataShield::read($extraDataDeserializer) :
+				ItemStackExtraData::read($extraDataDeserializer);
+		}catch(\InvalidArgumentException $e){
+			throw PacketDecodeException::wrap($e, "Invalid itemstack extra data");
+		}
 	}
 }

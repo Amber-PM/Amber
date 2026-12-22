@@ -260,6 +260,7 @@ class Item implements \JsonSerializable{
 	 *
 	 * @return $this
 	 * @throws NbtException
+	 * @throws SavedDataLoadingException
 	 */
 	public function setNamedTag(CompoundTag $tag) : Item{
 		if($tag->getCount() === 0){
@@ -285,6 +286,7 @@ class Item implements \JsonSerializable{
 
 	/**
 	 * @throws NbtException
+	 * @throws SavedDataLoadingException
 	 */
 	protected function deserializeCompoundTag(CompoundTag $tag) : void{
 		$this->customName = "";

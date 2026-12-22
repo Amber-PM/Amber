@@ -611,7 +611,7 @@ class NetworkSession{
 				$stream = new ByteBufferReader($buffer);
 				try{
 					$packet->decode($stream, $this->getProtocolId());
-				}catch(PacketDecodeException $e){
+				}catch(PacketDecodeException|\InvalidArgumentException $e){
 					throw PacketHandlingException::wrap($e);
 				}
 				if($stream->getUnreadLength() > 0){
