@@ -69,12 +69,13 @@ final class PacketRateLimiter{
 			$ticksSinceLastUpdate = intdiv($timeSinceLastUpdateNs, $this->updateFrequencyNs);
 			/*
 			 * If the server takes an abnormally long time to process a tick, add the budget for time difference to
-			 * compensate. This extra budget may be very large, but it will disappear the next time a normal update
-			 * occurs. This ensures that backlogs during a large lag spike don't cause everyone to get kicked.
+			 * compensate. This ensures that backlogs during a large lag spike don't cause everyone to get kicked.
 			 * As long as all the backlogged packets are processed before the next tick, everything should be OK for
 			 * clients behaving normally.
+			 * This only runs when the budget is spent, so the time difference also covers the time a client was quiet.
+			 * The extra budget is limited so that it can't be saved up for a huge burst of packets.
 			 */
-			$this->budget = min($this->budget, $this->maxBudget) + ($this->averagePerTick * 2 * $ticksSinceLastUpdate);
+			$this->budget = min($this->budget, $this->maxBudget) + min($this->maxBudget, $this->averagePerTick * 2 * $ticksSinceLastUpdate);
 			$this->lastUpdateTimeNs = $nowNs;
 		}
 	}
