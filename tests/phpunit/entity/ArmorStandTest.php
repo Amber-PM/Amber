@@ -24,6 +24,7 @@ declare(strict_types=1);
 namespace pocketmine\entity\object;
 
 use PHPUnit\Framework\TestCase;
+use pocketmine\data\bedrock\item\SavedItemData;
 use pocketmine\entity\AttributeMap;
 use pocketmine\entity\effect\EffectManager;
 use pocketmine\entity\Entity;
@@ -297,6 +298,26 @@ final class ArmorStandTest extends TestCase{
 		self::assertTrue($stand2->getArmorInventory()->getChestplate()->equalsExact(VanillaItems::DIAMOND_CHESTPLATE()));
 		self::assertTrue($stand2->getArmorInventory()->getLeggings()->equalsExact(VanillaItems::DIAMOND_LEGGINGS()));
 		self::assertTrue($stand2->getArmorInventory()->getBoots()->equalsExact(VanillaItems::DIAMOND_BOOTS()));
+	}
+
+	public function testUnknownItemKeepsTheOtherEquipment() : void{
+		$stand1 = $this->createArmorStand();
+		$stand1->getArmorInventory()->setHelmet(VanillaItems::DIAMOND_HELMET());
+		$stand1->getArmorInventory()->setBoots(VanillaItems::DIAMOND_BOOTS());
+		$stand1->setMainHandItem(VanillaItems::DIAMOND_SWORD());
+		$nbt = CompoundTag::create();
+		$stand1->writeSaveData($nbt);
+		$nbt->getCompoundTag(ArmorStand::TAG_MAIN_HAND)?->setString(SavedItemData::TAG_NAME, "test:removed");
+		$boots = $nbt->getListTag(ArmorStand::TAG_ARMOR, CompoundTag::class)?->get(1);
+		self::assertInstanceOf(CompoundTag::class, $boots);
+		$boots->setString(SavedItemData::TAG_NAME, "test:removed");
+
+		$stand2 = $this->createArmorStand();
+		$stand2->readSaveData($nbt);
+
+		self::assertTrue($stand2->getMainHandItem()->isNull());
+		self::assertTrue($stand2->getArmorInventory()->getBoots()->isNull());
+		self::assertTrue($stand2->getArmorInventory()->getHelmet()->equalsExact(VanillaItems::DIAMOND_HELMET()));
 	}
 
 	public function testNbtStaleMainHandRemoval() : void{

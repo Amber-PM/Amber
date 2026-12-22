@@ -525,7 +525,7 @@ class ArmorStand extends Living{
 
 		$mainHandTag = $nbt->getTag(self::TAG_MAIN_HAND);
 		if($mainHandTag instanceof CompoundTag){
-			$this->heldItem = Item::nbtDeserialize($mainHandTag);
+			$this->heldItem = Item::safeNbtDeserialize($mainHandTag, "Armor stand main hand");
 		}else{
 			$this->heldItem = VanillaItems::AIR();
 		}
@@ -537,7 +537,7 @@ class ArmorStand extends Living{
 				if($itemTag instanceof CompoundTag){
 					$slot = $itemTag->getByte("Slot", $index);
 					if($slot >= 0 && $slot < 4){
-						$this->armorInventory->setItem($slot, Item::nbtDeserialize($itemTag));
+						$this->armorInventory->setItem($slot, Item::safeNbtDeserialize($itemTag, "Armor stand armor slot $slot"));
 					}
 				}
 				$index++;
