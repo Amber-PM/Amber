@@ -51,6 +51,9 @@ class FormattedCommandAlias extends Command{
 	 */
 	private const FORMAT_STRING_REGEX = '/\G\$(\$)?((?!0)+\d+)(-)?/';
 
+	private bool $executing = false;
+	private bool $testingPermission = false;
+
 	/**
 	 * @param string[] $formatStrings
 	 */
@@ -61,7 +64,49 @@ class FormattedCommandAlias extends Command{
 		parent::__construct($alias, KnownTranslationFactory::pocketmine_command_userDefined_description());
 	}
 
+	/**
+	 * Aliases have no permission of their own, so they can be used by anyone who can use at least one of their commands.
+	 */
+	public function testPermissionSilent(CommandSender $target, ?string $permission = null) : bool{
+		if($permission !== null || count($this->getPermissions()) > 0){
+			return parent::testPermissionSilent($target, $permission);
+		}
+		if($this->testingPermission){
+			return false;
+		}
+		$this->testingPermission = true;
+		try{
+			$commandMap = $target->getServer()->getCommandMap();
+			foreach($this->formatStrings as $formatString){
+				$command = $commandMap->getCommand(CommandStringHelper::parseQuoteAware($formatString)[0] ?? "");
+				if($command === null || $command->testPermissionSilent($target)){
+					return true;
+				}
+			}
+			return false;
+		}finally{
+			$this->testingPermission = false;
+		}
+	}
+
 	public function execute(CommandSender $sender, string $commandLabel, array $args){
+		if($this->executing){
+			$sender->sendMessage(TextFormat::RED . "Command alias \"" . $this->getName() . "\" runs itself");
+			return false;
+		}
+		$this->executing = true;
+		try{
+			return $this->executeCommands($sender, $args);
+		}finally{
+			$this->executing = false;
+		}
+	}
+
+	/**
+	 * @param string[] $args
+	 * @phpstan-param list<string> $args
+	 */
+	private function executeCommands(CommandSender $sender, array $args) : bool{
 		$commands = [];
 		$result = true;
 
@@ -105,7 +150,9 @@ class FormattedCommandAlias extends Command{
 				$timings->startTiming();
 
 				try{
-					$target->execute($sender, $commandLabel, $commandArgs);
+					if($target->testPermission($sender)){
+						$target->execute($sender, $commandLabel, $commandArgs);
+					}
 				}catch(InvalidCommandSyntaxException $e){
 					$sender->sendMessage($sender->getLanguage()->translate(KnownTranslationFactory::commands_generic_usage($target->getUsage())));
 				}finally{
