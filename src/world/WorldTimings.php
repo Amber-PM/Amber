@@ -52,6 +52,7 @@ class WorldTimings{
 	public TimingsHandler $syncChunkLoadTileEntities;
 
 	public TimingsHandler $syncDataSave;
+	public TimingsHandler $syncChunkLoadLight;
 	public TimingsHandler $syncChunkSave;
 
 	public TimingsHandler $chunkPopulationOrder;
@@ -97,6 +98,7 @@ class WorldTimings{
 		$this->syncChunkLoadTileEntities = self::newTimer($name, "Chunk Load - Block Entities");
 
 		$this->syncDataSave = self::newTimer($name, "Data Save");
+		$this->syncChunkLoadLight = self::newTimer($name, "Chunk Load - Light Cache");
 		$this->syncChunkSave = self::newTimer($name, "Chunk Save");
 
 		$this->chunkPopulationOrder = self::newTimer($name, "Chunk Population - Order");

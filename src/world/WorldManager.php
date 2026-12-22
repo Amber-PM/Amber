@@ -362,7 +362,7 @@ class WorldManager{
 			$start = microtime(true);
 			$this->doAutoSave();
 			$time = microtime(true) - $start;
-			$this->server->getLogger()->debug("[Auto Save] Save completed in " . ($time >= 1 ? round($time, 3) . "s" : round($time * 1000) . "ms"));
+			$this->server->getLogger()->debug("[Auto Save] Worlds captured, writing chunks during the next ticks. Took " . ($time >= 1 ? round($time, 3) . "s" : round($time * 1000) . "ms"));
 		}
 	}
 
@@ -398,7 +398,7 @@ class WorldManager{
 					$player->save();
 				}
 			}
-			$world->save(false);
+			$world->queueAutoSave();
 		}
 	}
 }
