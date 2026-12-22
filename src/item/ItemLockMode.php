@@ -26,7 +26,8 @@ namespace pocketmine\item;
 /**
  * Restricts what players can do with an item while it's in their inventory. Clients show an icon on locked items.
  * This has no effect while the item is in any other inventory, or on changes made by plugins. Interactions which use the
- * item, such as placing it as a block, are not restricted either.
+ * item, such as placing it as a block, are not restricted either, but it can't be put into something that holds it, such
+ * as an item frame or an armor stand.
  */
 enum ItemLockMode{
 	case NONE;

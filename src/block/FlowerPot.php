@@ -26,6 +26,7 @@ namespace pocketmine\block;
 use pocketmine\block\tile\FlowerPot as TileFlowerPot;
 use pocketmine\block\utils\StaticSupportTrait;
 use pocketmine\item\Item;
+use pocketmine\item\ItemLockMode;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
@@ -115,6 +116,9 @@ class FlowerPot extends Flowable{
 			$world->setBlock($this->position, $this);
 			return true;
 		}elseif($this->isValidPlant($plant)){
+			if($item->getLockMode() !== ItemLockMode::NONE){
+				return true;
+			}
 			$this->setPlant($plant);
 			$item->pop();
 			$world->setBlock($this->position, $this);

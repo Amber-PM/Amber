@@ -35,6 +35,7 @@ use pocketmine\inventory\ArmorInventory;
 use pocketmine\item\Armor;
 use pocketmine\item\Item;
 use pocketmine\item\ItemBlock;
+use pocketmine\item\ItemLockMode;
 use pocketmine\item\NameTag;
 use pocketmine\item\Tool;
 use pocketmine\item\VanillaItems;
@@ -298,6 +299,9 @@ class ArmorStand extends Living{
 	}
 
 	private function exchangeEquipment(Player $player, int $slot, Item $playerItem) : bool{
+		if($playerItem->getLockMode() !== ItemLockMode::NONE){
+			return false;
+		}
 		$inventory = $player->getInventory();
 		$heldSlot = $inventory->getHeldItemIndex();
 		$oldItem = $slot === ArmorStandEquipEvent::SLOT_MAIN_HAND ? $this->getMainHandItem() : $this->armorInventory->getItem($slot);

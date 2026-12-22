@@ -48,6 +48,7 @@ use pocketmine\item\Durable;
 use pocketmine\item\enchantment\EnchantmentInstance;
 use pocketmine\item\enchantment\VanillaEnchantments;
 use pocketmine\item\Item;
+use pocketmine\item\ItemLockMode;
 use pocketmine\item\ItemUseResult;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\AxisAlignedBB;
@@ -137,6 +138,17 @@ final class ArmorStandInteractionTest extends TestCase{
 		$player->method("canInteract")->willReturn(true);
 		$this->createdEntities[] = $player;
 		return $player;
+	}
+
+	public function testLockedItemStaysInTheInventory() : void{
+		foreach([VanillaItems::DIAMOND(), VanillaItems::DIAMOND_HELMET()] as $item){
+			$stand = $this->createArmorStand();
+			$player = $this->createPlayer(heldItem: $item->setLockMode(ItemLockMode::PLAYER_INVENTORY));
+			self::assertFalse($stand->onInteract($player, Vector3::zero()));
+			self::assertTrue($player->getInventory()->getItemInHand()->equalsExact($item));
+			self::assertTrue($stand->getMainHandItem()->isNull());
+			self::assertTrue($stand->getArmorInventory()->getHelmet()->isNull());
+		}
 	}
 
 	public function testEquippingFromStackPreservesRemainder() : void{

@@ -27,6 +27,7 @@ use pocketmine\block\tile\Jukebox as JukeboxTile;
 use pocketmine\block\utils\ComparatorSignalSource;
 use pocketmine\block\utils\RecordType;
 use pocketmine\item\Item;
+use pocketmine\item\ItemLockMode;
 use pocketmine\item\Record;
 use pocketmine\lang\KnownTranslationFactory;
 use pocketmine\math\Vector3;
@@ -46,7 +47,7 @@ class Jukebox extends Opaque implements ComparatorSignalSource{
 		if($player instanceof Player){
 			if($this->record !== null){
 				$this->ejectRecord();
-			}elseif($item instanceof Record){
+			}elseif($item instanceof Record && $item->getLockMode() === ItemLockMode::NONE){
 				$player->sendJukeboxPopup(KnownTranslationFactory::record_nowPlaying($item->getRecordType()->getTranslatableName()));
 				$this->insertRecord($item->pop());
 			}

@@ -33,6 +33,7 @@ use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\item\Book;
 use pocketmine\item\EnchantedBook;
 use pocketmine\item\Item;
+use pocketmine\item\ItemLockMode;
 use pocketmine\item\WritableBookBase;
 use pocketmine\math\Axis;
 use pocketmine\math\Facing;
@@ -165,7 +166,7 @@ class ChiseledBookshelf extends Opaque implements HorizontalFacing, ComparatorSi
 			$inventory->clear($slot->value);
 			$this->setSlot($slot, false);
 			$this->lastInteractedSlot = $slot;
-		}elseif($item instanceof WritableBookBase || $item instanceof Book || $item instanceof EnchantedBook){
+		}elseif($item->getLockMode() === ItemLockMode::NONE && ($item instanceof WritableBookBase || $item instanceof Book || $item instanceof EnchantedBook)){
 			//TODO: type tags like blocks would be better for this
 			$inventory->setItem($slot->value, $item->pop());
 			$this->setSlot($slot, true);

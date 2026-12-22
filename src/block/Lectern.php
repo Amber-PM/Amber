@@ -30,6 +30,7 @@ use pocketmine\block\utils\HorizontalFacing;
 use pocketmine\block\utils\SupportType;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\item\Item;
+use pocketmine\item\ItemLockMode;
 use pocketmine\item\WritableBookBase;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
@@ -124,7 +125,7 @@ class Lectern extends Transparent implements HorizontalFacing, ComparatorSignalS
 	}
 
 	public function onInteract(Item $item, int $face, Vector3 $clickVector, ?Player $player = null, array &$returnedItems = []) : bool{
-		if($this->book === null && $item instanceof WritableBookBase){
+		if($this->book === null && $item instanceof WritableBookBase && $item->getLockMode() === ItemLockMode::NONE){
 			$world = $this->position->getWorld();
 			$world->setBlock($this->position, $this->setBook($item));
 			$world->addSound($this->position, new LecternPlaceBookSound());

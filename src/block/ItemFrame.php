@@ -30,6 +30,7 @@ use pocketmine\block\utils\ComparatorSignalSource;
 use pocketmine\block\utils\SupportType;
 use pocketmine\data\runtime\RuntimeDataDescriber;
 use pocketmine\item\Item;
+use pocketmine\item\ItemLockMode;
 use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
@@ -139,7 +140,7 @@ class ItemFrame extends Flowable implements AnyFacing, ComparatorSignalSource{
 			$this->itemRotation = ($this->itemRotation + 1) % self::ROTATIONS;
 
 			$this->position->getWorld()->addSound($this->position, new ItemFrameRotateItemSound());
-		}elseif(!$item->isNull()){
+		}elseif(!$item->isNull() && $item->getLockMode() === ItemLockMode::NONE){
 			$this->framedItem = $item->pop();
 
 			$this->position->getWorld()->addSound($this->position, new ItemFrameAddItemSound());
