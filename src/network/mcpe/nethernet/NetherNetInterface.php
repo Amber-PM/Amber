@@ -50,6 +50,9 @@ use pocketmine\player\GameMode;
 use pocketmine\Server;
 
 final class NetherNetInterface implements AdvancedNetworkInterface, TransportListener{
+	private const DRAIN_TIMEOUT = 2.0;
+	private const DRAIN_SETTLE_TIME = 0.25;
+
 	private ?Transport $transport = null;
 	private ?HttpServer $http = null;
 	private bool $started = false;
@@ -60,6 +63,8 @@ final class NetherNetInterface implements AdvancedNetworkInterface, TransportLis
 	private \Logger $logger;
 	/** @var array<int, array{connection: Connection, sender: NetherNetPacketSender, address: SignalingPeerAddress, session: NetworkSession|null}> */
 	private array $clients = [];
+	/** @var array<int, array{connection: Connection, sender: NetherNetPacketSender, deadline: float, settledAt: float|null}> */
+	private array $draining = [];
 	/** @var array<string, int> */
 	private array $connectionsByIp = [];
 	/** @var array<string, float> */
@@ -153,6 +158,7 @@ final class NetherNetInterface implements AdvancedNetworkInterface, TransportLis
 			$now = hrtime(true) / 1_000_000_000;
 			foreach($this->blocked as $ip => $until){ if($until <= $now){ unset($this->blocked[$ip]); } }
 			$this->isolate(fn() => $this->transport?->poll());
+			$this->pollDraining();
 			$this->isolate(fn() => $this->http?->poll(0)); // never wait on the server tick
 			if($now >= $this->nextStatsAt){
 				$this->nextStatsAt = $now + 1;
@@ -172,6 +178,47 @@ final class NetherNetInterface implements AdvancedNetworkInterface, TransportLis
 		catch(TransportCleanupException $e){
 			// that peer is already detached, the others keep playing
 			$this->logger->error('NetherNet native cleanup failed while closing a connection (' . get_class($e->getPrevious() ?? $e) . ')');
+		}
+	}
+
+	private function drain(Connection $connection) : bool{
+		$id = $connection->getId();
+		$entry = $this->clients[$id] ?? null;
+		if($this->stopped || $entry === null || $entry['connection'] !== $connection || $connection->getState() !== ConnectionState::OPEN){ return false; }
+		$this->draining[$id] = ['connection' => $connection, 'sender' => $entry['sender'], 'deadline' => hrtime(true) / 1_000_000_000 + self::DRAIN_TIMEOUT, 'settledAt' => null];
+		$this->release($id, 'NetherNet session closed');
+		return true;
+	}
+
+	private function pollDraining() : void{
+		foreach($this->draining as $id => $entry){
+			$this->isolate(function() use ($id, $entry) : void{
+				$now = hrtime(true) / 1_000_000_000;
+				$connection = $entry['connection'];
+				$stats = $connection->getStats();
+				if($connection->getState() !== ConnectionState::OPEN){
+					unset($this->draining[$id]);
+					return;
+				}
+				if($now < $entry['deadline']){
+					if($entry['sender']->hasUnflushedPayloads() || ($stats->sendQueueBytes ?? 0) > 0){
+						$this->draining[$id]['settledAt'] = null;
+						return;
+					}
+					$settledAt = $this->draining[$id]['settledAt'] = $entry['settledAt'] ?? $now;
+					if($now - $settledAt < max(self::DRAIN_SETTLE_TIME, 2 * ($stats->rttMs ?? 0) / 1000)){ return; }
+				}
+				unset($this->draining[$id]);
+				$connection->close('NetherNet session closed');
+			});
+		}
+	}
+
+	private function finishDraining(Transport $transport) : void{
+		while($this->draining !== []){
+			$this->isolate($transport->poll(...));
+			$this->pollDraining();
+			usleep(5000);
 		}
 	}
 
@@ -226,6 +273,9 @@ final class NetherNetInterface implements AdvancedNetworkInterface, TransportLis
 			$owner = $reference->get();
 			$peer = $connectionReference->get();
 			if($owner !== null && $peer !== null && ($owner->clients[$peer->getId()]['connection'] ?? null) === $peer){ $owner->release($peer->getId(), $reason); }
+		}, deferClose: static function() use ($reference, $connectionReference) : bool{
+			$peer = $connectionReference->get();
+			return $peer !== null && ($reference->get()?->drain($peer) ?? false);
 		});
 		$this->clients[$id] = ['connection' => $connection, 'sender' => $sender, 'address' => $address, 'session' => null];
 		$this->connectionsByIp[$address->ip] = ($this->connectionsByIp[$address->ip] ?? 0) + 1;
@@ -273,6 +323,7 @@ final class NetherNetInterface implements AdvancedNetworkInterface, TransportLis
 	public function onClose(int $id, string $code, string $reason) : void{
 		// ids stay unique because this transport never restarts
 		$joined = isset($this->clients[$id]);
+		unset($this->draining[$id]);
 		$this->release($id, 'NetherNet transport closed'); // do not log arbitrary peer/native reason text
 		// codes come from the library so they are safe to log
 		$this->closeCodes[$code] = ($this->closeCodes[$code] ?? 0) + 1;
@@ -342,6 +393,12 @@ final class NetherNetInterface implements AdvancedNetworkInterface, TransportLis
 		$this->http = null;
 		$this->transport = null;
 		try{ $http?->stop(); }catch(\Throwable){ /* still close peers */ }
+		if($transport !== null && !$this->polling){
+			try{ $this->finishDraining($transport); }catch(\Throwable $e){
+				$this->logger->error('NetherNet could not deliver the last packets before shutdown (' . get_class($e) . ')');
+			}
+		}
+		$this->draining = [];
 		try{ $transport?->stop(); }catch(\Throwable){ /* still dispose local sessions */ }
 		foreach(array_keys($this->clients) as $id){
 			try{ $this->release($id, 'NetherNet interface shutdown'); }catch(\Throwable){ /* drain other clients */ }

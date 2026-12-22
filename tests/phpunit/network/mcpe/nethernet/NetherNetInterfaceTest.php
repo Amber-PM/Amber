@@ -22,6 +22,7 @@ use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\PacketBroadcaster;
 use pocketmine\network\mcpe\protocol\PacketPool;
 use pocketmine\network\Network;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use pocketmine\network\PacketHandlingException;
 use pocketmine\Server;
 use pocketmine\utils\TextFormat;
@@ -414,6 +415,88 @@ final class NetherNetInterfaceTest extends TestCase{
 			self::assertSame(1, $events);
 			self::assertSame(0, $this->network->getConnectionCount());
 		}finally{ $list->unregister($registration); }
+	}
+
+	private function prepareForDisconnectPacket(NetworkSession $session) : void{
+		(new \ReflectionProperty(NetworkSession::class, 'protocolId'))->setValue($session, ProtocolInfo::CURRENT_PROTOCOL);
+		(new \ReflectionProperty(NetworkSession::class, 'enableCompression'))->setValue($session, true);
+	}
+
+	private function expireSettleTime(NetherNetInterface $interface, int $id) : void{
+		$property = new \ReflectionProperty(NetherNetInterface::class, 'draining');
+		$draining = $property->getValue($interface);
+		$draining[$id]['settledAt'] -= 1.0;
+		$property->setValue($interface, $draining);
+	}
+
+	public function testKickReasonIsSentBeforeTheConnectionCloses() : void{
+		$interface = $this->make();
+		$peer = $this->connection(1);
+		$peer->completeImmediately = false;
+		$peer->onClose = static function() use ($interface) : void{ $interface->onClose(1, 'local_close', 'closed'); };
+		$interface->onOpen($peer);
+		$session = $this->created[0];
+		$this->prepareForDisconnectPacket($session);
+		$chunk = new \pocketmine\network\mcpe\compression\CompressBatchPromise();
+		$session->queueCompressed($chunk);
+
+		$session->disconnect('kick', 'the kick reason');
+		self::assertFalse($session->isConnected());
+		self::assertSame(0, $this->network->getConnectionCount());
+		self::assertSame(0, $peer->closes);
+		self::assertCount(1, $peer->sent);
+		self::assertStringContainsString('the kick reason', $peer->sent[0]);
+		$chunk->resolve('late chunk');
+		$interface->blockAddress('127.0.0.1');
+		$interface->onPayload($peer, 'late', Channel::RELIABLE);
+		self::assertCount(1, $peer->sent);
+		self::assertSame([], $this->received);
+
+		$interface->tick();
+		self::assertSame(0, $peer->closes);
+		($peer->nativeCallbacks[0])(true);
+		$peer->stats = new ConnectionStats(20, 0, 0, 10, 0);
+		$interface->tick();
+		self::assertSame(0, $peer->closes);
+		$peer->stats = new ConnectionStats(20, 0, 0, 0, 0);
+		$interface->tick();
+		self::assertSame(0, $peer->closes);
+		$this->expireSettleTime($interface, 1);
+		$interface->tick();
+		self::assertSame(1, $peer->closes);
+		$interface->tick();
+		self::assertSame(1, $peer->closes);
+	}
+
+	public function testUnresponsivePeerIsClosedAfterTheDrainTimeout() : void{
+		$interface = $this->make();
+		$peer = $this->connection(1);
+		$peer->completeImmediately = false;
+		$interface->onOpen($peer);
+		$this->prepareForDisconnectPacket($this->created[0]);
+		$this->created[0]->disconnect('kick');
+		$interface->tick();
+		self::assertSame(0, $peer->closes);
+		$property = new \ReflectionProperty(NetherNetInterface::class, 'draining');
+		$draining = $property->getValue($interface);
+		$draining[1]['deadline'] = 0.0;
+		$property->setValue($interface, $draining);
+		$interface->tick();
+		self::assertSame(1, $peer->closes);
+	}
+
+	public function testShutdownWaitsForTheLastPackets() : void{
+		$interface = $this->make();
+		$peer = $this->connection(1);
+		$interface->onOpen($peer);
+		$this->prepareForDisconnectPacket($this->created[0]);
+		$this->created[0]->disconnect('server closed');
+		self::assertSame(0, $peer->closes);
+		$start = hrtime(true);
+		$interface->shutdown();
+		self::assertSame(1, $peer->closes);
+		self::assertGreaterThanOrEqual(0.25, (hrtime(true) - $start) / 1_000_000_000);
+		self::assertLessThan(2.0, (hrtime(true) - $start) / 1_000_000_000);
 	}
 
 	public function testResourcePackFlowUsesProductionSenderNativeCompletionWithoutRemoteAck() : void{

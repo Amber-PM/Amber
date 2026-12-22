@@ -793,12 +793,14 @@ class NetworkSession{
 		$this->sendBuffer[] = $buffer;
 	}
 
-	private function flushGamePacketQueue() : void{
+	private function flushGamePacketQueue(bool $final = false) : void{
 		if(count($this->sendBuffer) > 0){
 			Timings::$playerNetworkSend->startTiming();
 			try{
 				$syncMode = null; //automatic
-				if($this->forceAsyncCompression){
+				if($final){
+					$syncMode = true;
+				}elseif($this->forceAsyncCompression){
 					$syncMode = false;
 				}
 
@@ -938,7 +940,11 @@ class NetworkSession{
 			// synchronous close can reenter this session
 			// keep the guard through synchronous cleanup
 			if(!($this->transportPolicy?->hasSynchronousClose() ?? false)){ $this->disconnectGuard = false; }
-			$this->flushGamePacketQueue();
+			$this->flushCompressedQueue();
+			while(!$this->compressedQueue->isEmpty()){
+				$this->compressedQueue->dequeue();
+			}
+			$this->flushGamePacketQueue(final: true);
 			$this->sender->close("");
 			foreach($this->disposeHooks as $callback){
 				try{ $callback(); }catch(\Throwable $e){

@@ -121,6 +121,30 @@ final class NetherNetPacketSenderTest extends TestCase{
 		self::assertSame(LocalSendResult::DROPPED, $sender->sendWithLocalCompletion('late', false, static function(bool $value) use (&$outcomes) : void{ $outcomes[] = $value; }));
 		self::assertSame([false, false], $outcomes);
 	}
+	public function testDeferredCloseKeepsTheConnectionUntilPayloadsAreFlushed() : void{
+		$this->connection = new SenderTestConnection();
+		$deferred = 0;
+		$sender = new NetherNetPacketSender($this->connection, function(string $reason) : void{ $this->failures[] = $reason; }, deferClose: static function() use (&$deferred) : bool{ ++$deferred; return true; });
+		$sender->send('kick', true, null);
+		$sender->close();
+		$sender->close();
+		$sender->send('late', false, null);
+		self::assertSame(1, $deferred);
+		self::assertSame(0, $this->connection->closes);
+		self::assertCount(1, $this->connection->sent);
+		self::assertTrue($sender->hasUnflushedPayloads());
+		($this->connection->callbacks[0])(true);
+		self::assertFalse($sender->hasUnflushedPayloads());
+		self::assertSame([], $this->failures);
+	}
+	public function testFailureNeverDefersTheClose() : void{
+		$this->connection = new SenderTestConnection();
+		$sender = new NetherNetPacketSender($this->connection, function(string $reason) : void{ $this->failures[] = $reason; }, deferClose: static fn() : bool => true);
+		$sender->send('packet', false, null);
+		($this->connection->callbacks[0])(false);
+		self::assertSame(1, $this->connection->closes);
+		self::assertCount(1, $this->failures);
+	}
 	public function testSharedCountLimitAndReleasedCapacity() : void{
 		$sender = $this->sender(2);
 		$sender->send('generic', false, null);

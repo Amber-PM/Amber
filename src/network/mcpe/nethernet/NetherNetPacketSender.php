@@ -34,13 +34,19 @@ final class NetherNetPacketSender implements LocalCompletionPacketSender{
 	private int $pendingBytes = 0;
 	/** @var array<int, array{bytes: int, completed: \Closure(bool): void|null, admitted: bool|null, native: bool|null}> */
 	private array $pending = [];
+	/** @var array<int, true> */
+	private array $unflushed = [];
 
-	/** @param \Closure(string): void $onFailure */
+	/**
+	 * @param \Closure(string): void $onFailure
+	 * @param \Closure(): bool|null $deferClose
+	 */
 	public function __construct(
 		private Connection $connection,
 		private \Closure $onFailure,
 		private int $maxPendingCallbacks = 128,
-		private int $maxPendingBytes = 4 * 1024 * 1024
+		private int $maxPendingBytes = 4 * 1024 * 1024,
+		private ?\Closure $deferClose = null
 	){
 		if($maxPendingCallbacks < 1 || $maxPendingBytes < 1){
 			throw new \InvalidArgumentException('NetherNet send bounds must be positive');
@@ -72,6 +78,7 @@ final class NetherNetPacketSender implements LocalCompletionPacketSender{
 		$id = $this->nextOperation++;
 		$this->pending[$id] = ['bytes' => $bytes, 'completed' => $completed, 'admitted' => null, 'native' => null];
 		$this->pendingBytes += $bytes;
+		$this->unflushed[$id] = true;
 		$reference = \WeakReference::create($this);
 		try{
 			$result = $this->connection->send($payload, Channel::RELIABLE, $immediate, static function(bool $success) use ($reference, $id) : void{
@@ -93,7 +100,10 @@ final class NetherNetPacketSender implements LocalCompletionPacketSender{
 		return $local;
 	}
 
+	public function hasUnflushedPayloads() : bool{ return count($this->unflushed) > 0; }
+
 	private function nativeCompleted(int $id, bool $success) : void{
+		unset($this->unflushed[$id]);
 		if(!isset($this->pending[$id]) || $this->pending[$id]['native'] !== null){ return; }
 		$this->pending[$id]['native'] = $success;
 		$this->settle($id);
@@ -117,12 +127,20 @@ final class NetherNetPacketSender implements LocalCompletionPacketSender{
 
 	private function fail(string $reason) : void{
 		if($this->closed){ return; }
-		$this->close($reason);
+		$this->seal();
+		$this->closeConnection($reason);
 		($this->onFailure)($reason);
 	}
 
 	public function close(string $reason = 'unknown reason') : void{
 		if($this->closed){ return; }
+		$this->seal();
+		if($this->deferClose === null || !($this->deferClose)()){
+			$this->closeConnection($reason);
+		}
+	}
+
+	private function seal() : void{
 		$this->closed = true;
 		$pending = $this->pending;
 		$this->pending = [];
@@ -133,6 +151,9 @@ final class NetherNetPacketSender implements LocalCompletionPacketSender{
 				// one callback must not block the drain
 			}
 		}
+	}
+
+	private function closeConnection(string $reason) : void{
 		try{ $this->connection->close($reason); }catch(\Throwable){
 			// already closed and drained locally
 		}
