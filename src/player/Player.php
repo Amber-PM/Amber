@@ -3165,8 +3165,18 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 		$this->hungerManager->exhaust(0.1, PlayerExhaustEvent::CAUSE_DAMAGE);
 	}
 
+	/**
+	 * A player which quit stays in the world until its next update, but its inventory was already saved, so dying at
+	 * that point would duplicate it.
+	 */
+	public function kill() : void{
+		if(!$this->isFlaggedForDespawn()){
+			parent::kill();
+		}
+	}
+
 	public function attack(EntityDamageEvent $source) : void{
-		if(!$this->isAlive()){
+		if(!$this->isAlive() || $this->isFlaggedForDespawn()){
 			return;
 		}
 
