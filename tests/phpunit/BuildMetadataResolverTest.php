@@ -277,7 +277,8 @@ PHP;
 	 */
 	private function runPhp(array $args) : array{
 		$command = [PHP_BINARY, "-c", (string) php_ini_loaded_file(), ...$args];
-		$process = proc_open($command, [1 => ["pipe", "w"], 2 => ["pipe", "w"]], $pipes, dirname(__DIR__, 2));
+		$environment = array_filter(getenv(), fn(string $name) => !str_starts_with($name, "GITHUB_"), ARRAY_FILTER_USE_KEY);
+		$process = proc_open($command, [1 => ["pipe", "w"], 2 => ["pipe", "w"]], $pipes, dirname(__DIR__, 2), $environment);
 		self::assertIsResource($process);
 		$output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
 		fclose($pipes[1]);
