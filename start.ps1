@@ -32,7 +32,8 @@ if($file -eq ""){
 }
 
 function StartServer{
-	$command = "powershell -NoProfile " + $binary + " " + $file + " " + $extraPocketMineArgs
+	#servers using the same PHP share the OPcache memory, and crash once it fills up
+	$command = "powershell -NoProfile " + $binary + " -d opcache.cache_id=amber" + (Get-Random) + " " + $file + " " + $extraPocketMineArgs
 	iex $command
 }
 
