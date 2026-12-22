@@ -23,11 +23,13 @@ declare(strict_types=1);
 
 namespace pocketmine\entity;
 
-use Ahc\Json\Comment as CommentedJsonDecoder;
 use pocketmine\utils\Limits;
 use function implode;
 use function in_array;
+use function json_decode;
 use function json_encode;
+use function preg_last_error_msg;
+use function preg_replace;
 use function strlen;
 use const JSON_THROW_ON_ERROR;
 
@@ -50,6 +52,33 @@ final class Skin{
 		}
 	}
 
+	/**
+	 * Strips comments and trailing commas in linear time, since this runs on untrusted client data.
+	 */
+	private static function stripJsonComments(string $json) : string{
+		$string = '"[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+(?:"|\\\\?\z)(*SKIP)(*FAIL)';
+		$result = preg_replace([
+			'~' . $string . '|//[^\n]*+|/\*[^*]*+(?:\*(?!/)[^*]*+)*+(?:\*/)?~s',
+			'~' . $string . '|,(?=\s*+[}\]])~s'
+		], "", $json);
+		if($result === null){
+			throw new InvalidSkinException("Invalid geometry data: " . preg_last_error_msg());
+		}
+		return $result;
+	}
+
+	/**
+	 * @throws \JsonException
+	 */
+	private static function minifyGeometry(string $geometryData) : string{
+		try{
+			$decoded = json_decode($geometryData, flags: JSON_THROW_ON_ERROR);
+		}catch(\JsonException){
+			$decoded = json_decode(self::stripJsonComments($geometryData), flags: JSON_THROW_ON_ERROR);
+		}
+		return json_encode($decoded, JSON_THROW_ON_ERROR);
+	}
+
 	public function __construct(string $skinId, string $skinData, string $capeData = "", string $geometryName = "", string $geometryData = ""){
 		self::checkLength($skinId, "Skin ID", Limits::INT16_MAX);
 		self::checkLength($geometryName, "Geometry name", Limits::INT16_MAX);
@@ -67,12 +96,6 @@ final class Skin{
 		}
 
 		if($geometryData !== ""){
-			try{
-				$decodedGeometry = (new CommentedJsonDecoder())->decode($geometryData);
-			}catch(\RuntimeException $e){
-				throw new InvalidSkinException("Invalid geometry data: " . $e->getMessage(), 0, $e);
-			}
-
 			/*
 			 * Hack to cut down on network overhead due to skins, by un-pretty-printing geometry JSON.
 			 *
@@ -80,7 +103,11 @@ final class Skin{
 			 * Not only that, they are pretty-printed.
 			 * TODO: find out what model crap can be safely dropped from the packet (unless it gets fixed first)
 			 */
-			$geometryData = json_encode($decodedGeometry, JSON_THROW_ON_ERROR);
+			try{
+				$geometryData = self::minifyGeometry($geometryData);
+			}catch(\JsonException $e){
+				throw new InvalidSkinException("Invalid geometry data: " . $e->getMessage(), 0, $e);
+			}
 		}
 
 		$this->skinId = $skinId;
