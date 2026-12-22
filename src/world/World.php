@@ -1226,8 +1226,10 @@ class World implements ChunkManager{
 		$this->executeQueuedLightUpdates();
 
 		if(count($this->changedBlocks) > 0){
+			$changedBlocks = $this->changedBlocks;
+			$this->changedBlocks = [];
 			if(count($this->players) > 0){
-				foreach($this->changedBlocks as $index => $blocks){
+				foreach($changedBlocks as $index => $blocks){
 					if(count($blocks) === 0){ //blocks can be set normally and then later re-set with direct send
 						continue;
 					}
@@ -1246,9 +1248,6 @@ class World implements ChunkManager{
 					}
 				}
 			}
-
-			$this->changedBlocks = [];
-
 		}
 
 		if($this->sleepTicks > 0 && --$this->sleepTicks <= 0){

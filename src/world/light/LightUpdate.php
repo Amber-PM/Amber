@@ -192,9 +192,7 @@ abstract class LightUpdate{
 
 			if(!isset($context->removalVisited[$index = World::blockHash($x, $y, $z)])){
 				$context->removalVisited[$index] = true;
-				if($current > 1){
-					$context->removalQueue->enqueue([$x, $y, $z, $current]);
-				}
+				$context->removalQueue->enqueue([$x, $y, $z, $current]);
 			}
 		}elseif($current >= $oldAdjacentLevel){
 			if(!isset($context->spreadVisited[$index = World::blockHash($x, $y, $z)])){
@@ -214,13 +212,12 @@ abstract class LightUpdate{
 		if($current < $potentialLight){
 			$lightArray->set($lx, $ly, $lz, $potentialLight);
 
-			if(!isset($context->spreadVisited[$index = World::blockHash($x, $y, $z)]) && $potentialLight > 1){
+			if($potentialLight > 1){
 				//Track where this node was lit from, to avoid checking the source again when we propagate from here
-				//TODO: In the future it might be worth tracking more than one adjacent source face in case multiple
-				//nodes try to light the same node. However, this is a rare case since the vast majority of calls are
-				//basic propagation with only one source anyway.
+				if(!isset($context->spreadVisited[$index = World::blockHash($x, $y, $z)])){
+					$context->spreadQueue->enqueue([$x, $y, $z]);
+				}
 				$context->spreadVisited[$index] = Facing::opposite($side);
-				$context->spreadQueue->enqueue([$x, $y, $z]);
 			}
 		}
 	}
