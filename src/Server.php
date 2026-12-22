@@ -32,6 +32,7 @@ use pocketmine\command\Command;
 use pocketmine\command\CommandSender;
 use pocketmine\command\SimpleCommandMap;
 use pocketmine\console\ConsoleCommandSender;
+use pocketmine\console\ConsoleCompleter;
 use pocketmine\console\ConsoleReaderChildProcessDaemon;
 use pocketmine\crafting\CraftingManager;
 use pocketmine\crafting\CraftingManagerFromDataHelper;
@@ -1255,7 +1256,12 @@ class Server{
 
 			//TODO: move console parts to a separate component
 			if($this->configGroup->getPropertyBool(Yml::CONSOLE_ENABLE_INPUT, true)){
-				$this->console = new ConsoleReaderChildProcessDaemon($this->logger);
+				$completer = null;
+				if($this->configGroup->getPropertyBool(Yml::CONSOLE_LINE_EDITOR, true)){
+					$this->consoleSender ??= new ConsoleCommandSender($this, $this->language);
+					$completer = new ConsoleCompleter($this, $this->consoleSender);
+				}
+				$this->console = new ConsoleReaderChildProcessDaemon($this->logger, $completer, Path::join($this->dataPath, ".console_history"));
 			}
 
 			$this->tickProcessor();

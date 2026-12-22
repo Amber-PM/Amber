@@ -32,6 +32,13 @@ final class ConsoleReaderChildProcessUtils{
 	public const TOKEN_DELIMITER = ":";
 	public const TOKEN_HASH_ALGO = "xxh3";
 
+	/** A command entered by the user. */
+	public const MESSAGE_COMMAND = "c";
+	/** What is currently drawn on the input line, in base64. */
+	public const MESSAGE_PROMPT = "p";
+	/** "<request ID> <base64 text before the cursor>", answered with "<request ID> <base64 JSON>". */
+	public const MESSAGE_COMPLETE = "q";
+
 	private function __construct(){
 
 	}

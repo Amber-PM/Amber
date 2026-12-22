@@ -26,6 +26,7 @@ namespace pocketmine\console;
 use pmmp\thread\Thread as NativeThread;
 use pmmp\thread\ThreadSafeArray;
 use pocketmine\utils\Process;
+use function base64_decode;
 use function cli_set_process_title;
 use function count;
 use function dirname;
@@ -34,8 +35,8 @@ use function is_numeric;
 use const PHP_EOL;
 use const STDOUT;
 
-if(!isset($argv) || count($argv) !== 2 || !is_numeric($argv[1])){
-	echo "Usage: " . __FILE__ . " <command token seed>" . PHP_EOL;
+if(!isset($argv) || (count($argv) !== 2 && count($argv) !== 4) || !is_numeric($argv[1])){
+	echo "Usage: " . __FILE__ . " <command token seed> [<base64 history file> <colors>]" . PHP_EOL;
 	exit(1);
 }
 
@@ -44,6 +45,23 @@ $commandTokenSeed = (int) $argv[1];
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 
 @cli_set_process_title('PocketMine-MP Console Reader');
+
+if(count($argv) === 4){
+	$terminal = ConsoleTerminal::open();
+	if($terminal === null){
+		exit(1);
+	}
+	$historyFile = base64_decode($argv[2], true);
+	(new ConsoleLineEditor(
+		$terminal,
+		function(string $message) use (&$commandTokenSeed) : bool{
+			return @fwrite(STDOUT, ($message !== "" ? ConsoleReaderChildProcessUtils::createMessage($message, $commandTokenSeed) : "") . "\n") !== false;
+		},
+		$historyFile !== false && $historyFile !== "" ? $historyFile : null,
+		$argv[3] === "1"
+	))->run();
+	exit(0);
+}
 
 /** @phpstan-var ThreadSafeArray<int, string> $channel */
 $channel = new ThreadSafeArray();
@@ -80,7 +98,7 @@ while(true){
 		}
 		return $channel->shift();
 	});
-	$message = $line !== null ? ConsoleReaderChildProcessUtils::createMessage($line, $commandTokenSeed) : "";
+	$message = $line !== null ? ConsoleReaderChildProcessUtils::createMessage(ConsoleReaderChildProcessUtils::MESSAGE_COMMAND . $line, $commandTokenSeed) : "";
 	if(@fwrite(STDOUT, $message . "\n") === false){
 		//Always send even if there's no line, to check if the parent is alive
 		//If the parent process was terminated forcibly, it won't close the connection properly, so feof() will return

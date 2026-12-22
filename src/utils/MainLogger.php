@@ -40,6 +40,8 @@ class MainLogger extends AttachableThreadSafeLogger implements \BufferedLogger{
 	private string $mainThreadName;
 	private string $timezone;
 	private ?MainLoggerThread $logWriterThread = null;
+	private ?string $consolePrompt = null;
+	private bool $consolePromptOutdated = false;
 
 	/**
 	 * @throws \RuntimeException
@@ -167,6 +169,38 @@ class MainLogger extends AttachableThreadSafeLogger implements \BufferedLogger{
 		$this->synchronized($c);
 	}
 
+	/**
+	 * Sets what the console line editor has drawn on the input line, so that it can be drawn again below the log output.
+	 * Null if the line editor is not running.
+	 *
+	 * @internal
+	 */
+	public function setConsolePrompt(?string $prompt) : void{
+		$this->synchronized(function() use ($prompt) : void{
+			$this->consolePrompt = $prompt;
+			if($this->consolePromptOutdated && $prompt !== null){
+				echo "\r\x1b[2K" . $prompt;
+			}
+			$this->consolePromptOutdated = false;
+		});
+	}
+
+	/**
+	 * Writes a line to the console without the log format, keeping the input line of the console line editor intact.
+	 *
+	 * @internal
+	 */
+	public function writeConsoleLine(string $line) : void{
+		$this->synchronized(function() use ($line) : void{
+			if($this->consolePrompt === null){
+				Terminal::writeLine($line);
+				return;
+			}
+			echo "\r\x1b[2K" . Terminal::toANSI($line) . Terminal::$FORMAT_RESET . PHP_EOL . $this->consolePrompt;
+			$this->consolePromptOutdated = true;
+		});
+	}
+
 	public function shutdownLogWriterThread() : void{
 		if($this->logWriterThread !== null){
 			if(NativeThread::getCurrentThreadId() === $this->logWriterThread->getCreatorId()){
@@ -196,7 +230,7 @@ class MainLogger extends AttachableThreadSafeLogger implements \BufferedLogger{
 		}
 
 		$this->synchronized(function() use ($message, $level, $time) : void{
-			Terminal::writeLine($message);
+			$this->writeConsoleLine($message);
 			if($this->logWriterThread !== null){
 				$this->logWriterThread->write($time->format("Y-m-d") . " " . TextFormat::clean($message) . PHP_EOL);
 			}

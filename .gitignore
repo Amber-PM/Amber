@@ -13,6 +13,7 @@ crashdumps/*
 server.properties
 /pocketmine.yml
 /plugin_list.yml
+/.console_history
 memory_dumps/*
 resource_packs/
 server.lock

@@ -19,6 +19,8 @@ parameters:
 	ignoreErrors:
 		- '#pmmp\\thread#'
 		- '#LEVELDB_#'
+		- '#^Call to an undefined method FFI::#'
+		- '#^Access to an undefined property FFI\\CData::#'
 	typeAliases:
 		anyCallable: 'callable(never, never, never, never, never, never, never, never, never, never) : mixed'
 		anyClosure: '\Closure(never, never, never, never, never, never, never, never, never, never) : mixed'
