@@ -1,0 +1,61 @@
+name: Docker image
+
+on:
+  release:
+    types:
+      - published
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Release tag to publish the image for (e.g. v1.8.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-image
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/amber-pm/amber
+  TAG: ${{ github.event.release.tag_name || inputs.release }}
+
+jobs:
+  publish:
+    name: Build and publish image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout release
+        uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - name: Build image
+        run: docker build --build-arg GIT_HASH="$(git rev-parse HEAD)" --build-arg GIT_TAG="$TAG" -t "$IMAGE:${TAG#v}" -f docker/Dockerfile .
+
+      - name: Check that the server starts and stops
+        run: |
+          docker run -d --name smoke "$IMAGE:${TAG#v}"
+          for _ in $(seq 30); do
+            if docker logs smoke 2>&1 | grep -q 'Done ('; then started=1; break; fi
+            sleep 1
+          done
+          docker stop -t 30 smoke
+          docker logs smoke
+          test "${started:-0}" = 1
+          test "$(docker inspect smoke --format '{{.State.ExitCode}}')" = 0
+
+      - name: Publish image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:${TAG#v}"
+          if [[ "$(gh release view --json tagName --jq .tagName)" == "$TAG" ]]; then
+            docker tag "$IMAGE:${TAG#v}" "$IMAGE:latest"
+            docker push "$IMAGE:latest"
+          fi
