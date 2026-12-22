@@ -71,6 +71,8 @@ final class JwtUtils{
 	private const SIGNATURE_PART_LENGTH = 48;
 	private const SIGNATURE_ALGORITHM = OPENSSL_ALGO_SHA384;
 
+	private const MAX_HEADER_LENGTH = 4096;
+
 	/**
 	 * @return string[]
 	 * @phpstan-return array{string, string, string}
@@ -96,16 +98,40 @@ final class JwtUtils{
 	 */
 	public static function parse(string $token) : array{
 		$v = self::split($token);
-		$header = json_decode(self::b64UrlDecode($v[0]), true);
-		if(!is_array($header)){
-			throw new JwtException("Failed to decode JWT header JSON: " . json_last_error_msg());
-		}
+		$header = self::decodeHeader($v[0]);
 		$body = json_decode(self::b64UrlDecode($v[1]), true);
 		if(!is_array($body)){
 			throw new JwtException("Failed to decode JWT payload JSON: " . json_last_error_msg());
 		}
 		$signature = self::b64UrlDecode($v[2]);
 		return [$header, $body, $signature];
+	}
+
+	/**
+	 * Decodes only the header, for callers which do not need the potentially large body.
+	 *
+	 * @return mixed[]
+	 *
+	 * @throws JwtException
+	 */
+	public static function parseHeader(string $token) : array{
+		return self::decodeHeader(self::split($token)[0]);
+	}
+
+	/**
+	 * @return mixed[]
+	 *
+	 * @throws JwtException
+	 */
+	private static function decodeHeader(string $encoded) : array{
+		if(strlen($encoded) > self::MAX_HEADER_LENGTH){
+			throw new JwtException("JWT header must be at most " . self::MAX_HEADER_LENGTH . " bytes, but have " . strlen($encoded) . " bytes");
+		}
+		$header = json_decode(self::b64UrlDecode($encoded), true);
+		if(!is_array($header)){
+			throw new JwtException("Failed to decode JWT header JSON: " . json_last_error_msg());
+		}
+		return $header;
 	}
 
 	private static function signaturePartToAsn1(string $part) : string{

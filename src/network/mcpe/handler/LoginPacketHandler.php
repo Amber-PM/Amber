@@ -61,6 +61,7 @@ use function is_object;
 use function json_decode;
 use function md5;
 use function ord;
+use function strlen;
 use function substr;
 use const JSON_THROW_ON_ERROR;
 
@@ -68,6 +69,13 @@ use const JSON_THROW_ON_ERROR;
  * Handles the initial login phase of the session. This handler is used as the initial state.
  */
 class LoginPacketHandler extends PacketHandler{
+	/**
+	 * Login workers decode this again with a much lower memory limit than the main thread.
+	 */
+	private const MAX_AUTH_INFO_LENGTH = 256 * 1024;
+	private const MAX_CLIENT_DATA_LIST_LENGTH = 256;
+	private const MAX_PIECE_TINT_COLORS = 16;
+
 	/**
 	 * @phpstan-param \Closure(PlayerInfo) : void $playerInfoConsumer
 	 * @phpstan-param \Closure(bool $isAuthenticated, bool $authRequired, Translatable|string|null $error, ?string $clientPubKey) : void $authCallback
@@ -88,6 +96,10 @@ class LoginPacketHandler extends PacketHandler{
 	}
 
 	public function handleLogin(LoginPacket $packet) : bool{
+		if(strlen($packet->authInfoJson) > self::MAX_AUTH_INFO_LENGTH){
+			throw new PacketHandlingException("Auth info must be at most " . self::MAX_AUTH_INFO_LENGTH . " bytes, but have " . strlen($packet->authInfoJson) . " bytes");
+		}
+
 		if($this->session->getProtocolId() >= ProtocolInfo::PROTOCOL_1_21_93){
 			$authInfo = $this->parseAuthInfo($packet->authInfoJson);
 		}elseif($this->session->getProtocolId() >= ProtocolInfo::PROTOCOL_1_21_90){
@@ -369,11 +381,29 @@ class LoginPacketHandler extends PacketHandler{
 	/**
 	 * @throws PacketHandlingException
 	 */
+	private static function checkListLength(mixed $list, string $name, int $max) : void{
+		if(is_array($list) && count($list) > $max){
+			throw new PacketHandlingException("Too many elements in $name (" . count($list) . ", max $max)");
+		}
+	}
+
+	/**
+	 * @throws PacketHandlingException
+	 */
 	protected function parseClientData(string $clientDataJwt) : ClientData{
 		try{
 			[, $clientDataClaims, ] = JwtUtils::parse($clientDataJwt);
 		}catch(JwtException $e){
 			throw PacketHandlingException::wrap($e);
+		}
+
+		foreach(["AnimatedImageData", "PersonaPieces", "PieceTintColors"] as $name){
+			self::checkListLength($clientDataClaims[$name] ?? null, $name, self::MAX_CLIENT_DATA_LIST_LENGTH);
+		}
+		if(is_array($clientDataClaims["PieceTintColors"] ?? null)){
+			foreach($clientDataClaims["PieceTintColors"] as $tint){
+				self::checkListLength($tint["Colors"] ?? null, "PieceTintColors.Colors", self::MAX_PIECE_TINT_COLORS);
+			}
 		}
 
 		$mapper = $this->defaultJsonMapper("ClientData JWT body");

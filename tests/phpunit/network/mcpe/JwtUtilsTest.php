@@ -63,4 +63,13 @@ final class JwtUtilsTest extends TestCase{
 		$this->expectException(JwtException::class);
 		JwtUtils::verify($jwt, JwtUtils::emitDerPublicKey(self::createKey()), ec: true);
 	}
+
+	public function testParseHeaderIgnoresBody() : void{
+		self::assertSame(["alg" => "ES384"], JwtUtils::parseHeader(JwtUtils::b64UrlEncode('{"alg":"ES384"}') . ".invalid.x"));
+	}
+
+	public function testOversizedHeaderIsRejected() : void{
+		$this->expectException(JwtException::class);
+		JwtUtils::parse(JwtUtils::b64UrlEncode('{"a":"' . str_repeat("a", 4096) . '"}') . "." . JwtUtils::b64UrlEncode("{}") . ".x");
+	}
 }
