@@ -153,6 +153,18 @@ final class PlayerSelectorTest extends TestCase{
 		self::assertFalse(PlayerSelector::resolve($selector, $sender, true)->isOk());
 	}
 
+	public function testQuotedNamesAreAccepted() : void{
+		$steve = $this->player("Steve", 0);
+		$jobs = $this->player("Steve Jobs", 5);
+		$sender = $this->sender([$steve, $jobs]);
+
+		self::assertSame([$steve], PlayerSelector::resolve('@a[name="Steve"]', $sender, true)->getValue()->getPlayers());
+		self::assertSame([$jobs], PlayerSelector::resolve('@a[c=1,name="steve jobs"]', $sender, true)->getValue()->getPlayers());
+		self::assertSame([$jobs], PlayerSelector::resolve('@a[name=!"Steve"]', $sender, true)->getValue()->getPlayers());
+		self::assertFalse(PlayerSelector::resolve('@a[name="Steve,c=1"]', $sender, true)->isOk());
+		self::assertFalse(PlayerSelector::resolve('@a[name=""]', $sender, true)->isOk());
+	}
+
 	public function testRelativeCoordinatesFollowEachSelectedPlayer() : void{
 		$a = $this->player("A", 10);
 		$b = $this->player("B", 20);

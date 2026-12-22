@@ -36,10 +36,11 @@ final class CommandStringHelper{
 
 	/**
 	 * Parses a command string into its component parts. Parts of the string which are inside unescaped quotes are
-	 * considered as one argument.
+	 * considered as one argument. Quotes inside the filters of a target selector do not split the selector.
 	 *
 	 * Examples:
 	 * - `give "steve jobs" apple` -> ['give', 'steve jobs', 'apple']
+	 * - `kill @a[name="steve jobs"]` -> ['kill', '@a[name="steve jobs"]']
 	 * - `say "This is a \"string containing quotes\""` -> ['say', 'This is a "string containing quotes"']
 	 *
 	 * @return string[]
@@ -47,7 +48,7 @@ final class CommandStringHelper{
 	 */
 	public static function parseQuoteAware(string $commandLine) : array{
 		$args = [];
-		preg_match_all('/"((?:\\\\.|[^\\\\"])*)"|(\S+)/u', $commandLine, $matches);
+		preg_match_all('/"((?:\\\\.|[^\\\\"])*)"|(@[a-z]\[(?:"[^"\]]*"|[^"\]\s])*\](?!\S)|\S+)/u', $commandLine, $matches);
 		foreach($matches[0] as $k => $_){
 			for($i = 1; $i <= 2; ++$i){
 				if($matches[$i][$k] !== ""){

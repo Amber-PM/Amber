@@ -44,6 +44,22 @@ class CommandStringHelperTest extends TestCase{
 			'say dontspliton"half"wayquotes',
 			['say', 'dontspliton"half"wayquotes']
 		];
+		yield [
+			'give @a[name="steve jobs",r=5] apple',
+			['give', '@a[name="steve jobs",r=5]', 'apple']
+		];
+		yield [
+			'give "@a[name=steve jobs]" apple',
+			['give', '@a[name=steve jobs]', 'apple']
+		];
+		yield [
+			'say @a[hello there] and @a[name="open',
+			['say', '@a[hello', 'there]', 'and', '@a[name="open']
+		];
+		yield [
+			'say @a[name="x"]tail "two words"',
+			['say', '@a[name="x"]tail', 'two words']
+		];
 	}
 
 	/**

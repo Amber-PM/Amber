@@ -33,6 +33,8 @@ use function explode;
 use function is_numeric;
 use function is_string;
 use function preg_match;
+use function preg_replace;
+use function preg_split;
 use function shuffle;
 use function str_contains;
 use function strtolower;
@@ -110,12 +112,13 @@ final class PlayerSelector{
 			return $filters;
 		}
 
-		foreach(explode(",", $raw) as $pair){
+		foreach(self::splitFilters($raw) as $pair){
 			if(!str_contains($pair, "=")){
 				return "\"$pair\" is not a valid selector filter";
 			}
 			[$key, $value] = explode("=", $pair, 2);
 			$key = strtolower($key);
+			$value = preg_replace('/^(!?)"([^"]*)"$/', '$1$2', $value) ?? $value;
 			switch($key){
 				case "r":
 				case "rm":
@@ -150,6 +153,14 @@ final class PlayerSelector{
 		}
 
 		return $filters;
+	}
+
+	/**
+	 * @return string[]
+	 */
+	private static function splitFilters(string $raw) : array{
+		$parts = preg_split('/,(?=(?:[^"]*"[^"]*")*[^"]*$)/', $raw);
+		return $parts !== false ? $parts : [$raw];
 	}
 
 	/**
