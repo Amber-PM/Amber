@@ -64,6 +64,7 @@ use pocketmine\network\mcpe\handler\SessionStartPacketHandler;
 use pocketmine\network\mcpe\handler\SpawnResponsePacketHandler;
 use pocketmine\network\mcpe\protocol\ActorEventPacket;
 use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
+use pocketmine\network\mcpe\protocol\BlockActorDataPacket;
 use pocketmine\network\mcpe\protocol\ChunkRadiusUpdatedPacket;
 use pocketmine\network\mcpe\protocol\ClientboundCloseFormPacket;
 use pocketmine\network\mcpe\protocol\ClientboundPacket;
@@ -164,6 +165,12 @@ class NetworkSession{
 	private const INCOMING_GAME_PACKETS_BUFFER_TICKS = 100;
 
 	private const INCOMING_PACKET_BATCH_HARD_LIMIT = 300;
+
+	/**
+	 * Clients only send this packet to edit signs, which are limited to 1000 bytes of text per side. Decoding NBT takes
+	 * over 100 times its size in memory, so this must be checked before decoding.
+	 */
+	private const MAX_BLOCK_ACTOR_DATA_PACKET_LENGTH = 16 * 1024;
 
 	private PacketRateLimiter $packetBatchLimiter;
 	private PacketRateLimiter $gamePacketLimiter;
@@ -592,6 +599,10 @@ class NetworkSession{
 					$this->unhandledPacketDebug($packet, $buffer, "Discarded without decoding");
 				}
 				return;
+			}
+
+			if($packet instanceof BlockActorDataPacket && strlen($buffer) > self::MAX_BLOCK_ACTOR_DATA_PACKET_LENGTH){
+				throw new PacketHandlingException("BlockActorDataPacket must be at most " . self::MAX_BLOCK_ACTOR_DATA_PACKET_LENGTH . " bytes, but have " . strlen($buffer) . " bytes");
 			}
 
 			$decodeTimings = Timings::getDecodeDataPacketTimings($packet);
