@@ -28,12 +28,14 @@ use pocketmine\inventory\Inventory;
 use pocketmine\inventory\transaction\action\InventoryAction;
 use pocketmine\inventory\transaction\action\SlotChangeAction;
 use pocketmine\item\Item;
+use pocketmine\item\ItemLockMode;
 use pocketmine\player\Player;
 use pocketmine\utils\Utils;
 use function array_values;
 use function assert;
 use function count;
 use function get_class;
+use function in_array;
 use function min;
 use function spl_object_hash;
 use function spl_object_id;
@@ -277,6 +279,57 @@ class InventoryTransaction{
 		}
 		if(count($needItems) > 0){
 			throw new TransactionValidationException("Transaction does not balance (tried to create some items)");
+		}
+	}
+
+	/**
+	 * Verifies that the transaction respects the lock mode of the items in the player's inventory. This is meant for
+	 * transactions requested by the player. It isn't a part of validate() because the server may move locked items.
+	 *
+	 * @see ItemLockMode
+	 * @throws TransactionValidationException
+	 */
+	public function validateItemLocks() : void{
+		/**
+		 * @var mixed[][] $lockedItems
+		 * @phpstan-var list<array{Item, int}> $lockedItems
+		 */
+		$lockedItems = [];
+		$count = static function(Item $item, int $amount) use (&$lockedItems) : void{
+			if($item->isNull() || $item->getLockMode() === ItemLockMode::NONE){
+				return;
+			}
+			foreach($lockedItems as $k => [$lockedItem, $balance]){
+				if($lockedItem->canStackWith($item)){
+					$lockedItems[$k][1] = $balance + $amount;
+					return;
+				}
+			}
+			$lockedItems[] = [$item, $amount];
+		};
+		$inventories = null;
+		$getInventories = fn() => [$this->source->getInventory(), $this->source->getCursorInventory(), $this->source->getArmorInventory(), $this->source->getOffHandInventory()];
+		foreach($this->actions as $action){
+			if(!($action instanceof SlotChangeAction)){
+				continue;
+			}
+			$sourceItem = $action->getSourceItem();
+			if($sourceItem->getLockMode() === ItemLockMode::NONE && $action->getTargetItem()->getLockMode() === ItemLockMode::NONE){
+				continue;
+			}
+			$inventories ??= $getInventories();
+			if(in_array($action->getInventory(), $inventories, true)){
+				if($sourceItem->getLockMode() === ItemLockMode::PLAYER_INVENTORY_SLOT){
+					throw new TransactionValidationException("Item is locked in its slot");
+				}
+				$count($sourceItem, -$sourceItem->getCount());
+				$count($action->getTargetItem(), $action->getTargetItem()->getCount());
+			}
+		}
+		foreach($lockedItems as [, $balance]){
+			if($balance < 0){
+				throw new TransactionValidationException("Item is locked in the player's inventory");
+			}
 		}
 	}
 

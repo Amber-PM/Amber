@@ -377,6 +377,7 @@ class InGamePacketHandler extends PacketHandler{
 		$this->inventoryManager->setCurrentItemStackRequestId($requestId);
 		$this->inventoryManager->addTransactionPredictedSlotChanges($transaction);
 		try{
+			$transaction->validateItemLocks();
 			$transaction->execute();
 		}catch(TransactionValidationException $e){
 			$this->inventoryManager->requestSyncAll();

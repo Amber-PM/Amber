@@ -112,6 +112,7 @@ use pocketmine\item\enchantment\EnchantmentInstance;
 use pocketmine\item\enchantment\MeleeWeaponEnchantment;
 use pocketmine\item\FireworkRocket;
 use pocketmine\item\Item;
+use pocketmine\item\ItemLockMode;
 use pocketmine\item\ItemUseResult;
 use pocketmine\item\Releasable;
 use pocketmine\lang\KnownTranslationFactory;
@@ -3339,8 +3340,18 @@ class Player extends Human implements CommandSender, ChunkListener, IPlayer, Nev
 			$contents = $inventory->getContents();
 
 			if(count($contents) > 0){
-				$drops = $builder->getInventory($this->inventory)->addItem(...$contents);
+				$mainInventory = $builder->getInventory($this->inventory);
+				$drops = $mainInventory->addItem(...$contents);
 				foreach($drops as $drop){
+					if($drop->getLockMode() !== ItemLockMode::NONE){
+						foreach($mainInventory->getContents() as $slot => $item){
+							if($item->getLockMode() === ItemLockMode::NONE){
+								$mainInventory->setItem($slot, $drop);
+								$drop = $item;
+								break;
+							}
+						}
+					}
 					$builder->addAction(new DropItemAction($drop));
 				}
 

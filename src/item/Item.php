@@ -73,6 +73,10 @@ class Item implements \JsonSerializable{
 
 	public const TAG_KEEP_ON_DEATH = "minecraft:keep_on_death";
 
+	public const TAG_ITEM_LOCK = "minecraft:item_lock";
+	private const VALUE_ITEM_LOCK_IN_SLOT = 1;
+	private const VALUE_ITEM_LOCK_IN_INVENTORY = 2;
+
 	private const TAG_CAN_PLACE_ON = "CanPlaceOn"; //TAG_List<TAG_String>
 	private const TAG_CAN_DESTROY = "CanDestroy"; //TAG_List<TAG_String>
 
@@ -100,6 +104,8 @@ class Item implements \JsonSerializable{
 	protected array $canDestroy = [];
 
 	protected bool $keepOnDeath = false;
+
+	protected ItemLockMode $lockMode = ItemLockMode::NONE;
 
 	/**
 	 * Constructs a new Item type. This constructor should ONLY be used when constructing a new item TYPE to register
@@ -240,6 +246,23 @@ class Item implements \JsonSerializable{
 	}
 
 	/**
+	 * Returns how players are restricted from moving this item out of their inventory.
+	 */
+	public function getLockMode() : ItemLockMode{
+		return $this->lockMode;
+	}
+
+	/**
+	 * Sets how players are restricted from moving this item out of their inventory.
+	 *
+	 * @return $this
+	 */
+	public function setLockMode(ItemLockMode $lockMode) : self{
+		$this->lockMode = $lockMode;
+		return $this;
+	}
+
+	/**
 	 * Returns whether this Item has a non-empty NBT.
 	 */
 	public function hasNamedTag() : bool{
@@ -337,6 +360,11 @@ class Item implements \JsonSerializable{
 		}
 
 		$this->keepOnDeath = $tag->getByte(self::TAG_KEEP_ON_DEATH, 0) !== 0;
+		$this->lockMode = match($tag->getByte(self::TAG_ITEM_LOCK, 0)){
+			self::VALUE_ITEM_LOCK_IN_SLOT => ItemLockMode::PLAYER_INVENTORY_SLOT,
+			self::VALUE_ITEM_LOCK_IN_INVENTORY => ItemLockMode::PLAYER_INVENTORY,
+			default => ItemLockMode::NONE
+		};
 	}
 
 	protected function serializeCompoundTag(CompoundTag $tag) : void{
@@ -404,6 +432,12 @@ class Item implements \JsonSerializable{
 			$tag->setByte(self::TAG_KEEP_ON_DEATH, 1);
 		}else{
 			$tag->removeTag(self::TAG_KEEP_ON_DEATH);
+		}
+
+		if($this->lockMode !== ItemLockMode::NONE){
+			$tag->setByte(self::TAG_ITEM_LOCK, $this->lockMode === ItemLockMode::PLAYER_INVENTORY_SLOT ? self::VALUE_ITEM_LOCK_IN_SLOT : self::VALUE_ITEM_LOCK_IN_INVENTORY);
+		}else{
+			$tag->removeTag(self::TAG_ITEM_LOCK);
 		}
 	}
 
