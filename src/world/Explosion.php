@@ -24,8 +24,12 @@ declare(strict_types=1);
 namespace pocketmine\world;
 
 use pocketmine\block\Block;
+use pocketmine\block\ItemFrame;
+use pocketmine\block\Jukebox;
+use pocketmine\block\Lectern;
 use pocketmine\block\MovingBlock;
 use pocketmine\block\RuntimeBlockStateRegistry;
+use pocketmine\block\ShulkerBox;
 use pocketmine\block\TNT;
 use pocketmine\block\utils\SupportType;
 use pocketmine\block\VanillaBlocks;
@@ -35,6 +39,7 @@ use pocketmine\event\entity\EntityDamageByBlockEvent;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\event\entity\EntityExplodeEvent;
+use pocketmine\item\Item;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
@@ -239,7 +244,6 @@ class Explosion{
 			}
 		}
 
-		$air = VanillaItems::AIR();
 		$airBlock = VanillaBlocks::AIR();
 		$fireBlock = VanillaBlocks::FIRE();
 
@@ -254,13 +258,8 @@ class Explosion{
 			if($block instanceof TNT){
 				$block->ignite(mt_rand(10, 30));
 			}else{
-				if(mt_rand(0, 100) < $yield){
-					$drops = $block->getBreakInfo()->isExplosionHarvestable() ?
-						$block->getDropsForCompatibleTool($air) :
-						$block->getDrops($air);
-					foreach($drops as $drop){
-						$this->world->dropItem($pos->add(0.5, 0.5, 0.5), $drop);
-					}
+				foreach($this->getBlockDrops($block, $yield) as $drop){
+					$this->world->dropItem($pos->add(0.5, 0.5, 0.5), $drop);
 				}
 				if(($t = $this->world->getTileAt($pos->x, $pos->y, $pos->z)) !== null){
 					$t->onBlockDestroyed(); //needed to create drops for inventories
@@ -279,6 +278,30 @@ class Explosion{
 		$this->world->addSound($source, new ExplodeSound());
 
 		return true;
+	}
+
+	/**
+	 * Some blocks hold items which only exist in their drops, so these must not be lost when the yield roll fails.
+	 *
+	 * @return Item[]
+	 */
+	private function getBlockDrops(Block $block, float $yield) : array{
+		if($yield <= 0){
+			return [];
+		}
+		if($block instanceof ShulkerBox || mt_rand(0, 100) < $yield){
+			$air = VanillaItems::AIR();
+			return $block->getBreakInfo()->isExplosionHarvestable() ?
+				$block->getDropsForCompatibleTool($air) :
+				$block->getDrops($air);
+		}
+		$content = match(true){
+			$block instanceof Jukebox => $block->getRecord(),
+			$block instanceof Lectern => $block->getBook(),
+			$block instanceof ItemFrame && Utils::getRandomFloat() <= $block->getItemDropChance() => $block->getFramedItem(),
+			default => null
+		};
+		return $content !== null ? [$content] : [];
 	}
 
 	/**
