@@ -94,6 +94,44 @@ final class ResourcePacksPacketHandlerTest extends TestCase{
 		}
 	}
 
+	/** @return iterable<string, array{int}> */
+	public static function protocols() : iterable{
+		foreach(ProtocolInfo::ACCEPTED_PROTOCOL as $protocol){
+			yield "$protocol" => [$protocol];
+		}
+	}
+
+	#[DataProvider("protocols")]
+	public function testCdnUrlIsSentWhereSupported(int $protocolId) : void{
+		$sent = [];
+		$session = $this->createMock(NetworkSession::class);
+		$session->method("getProtocolId")->willReturn($protocolId);
+		$session->method("getLogger")->willReturn($this->createMock(\Logger::class));
+		$session->method("sendDataPacket")->willReturnCallback(static function(ClientboundPacket $packet, bool $immediate = false) use (&$sent) : bool{
+			$sent[] = $packet;
+			return true;
+		});
+		$pack = $this->createMock(ResourcePack::class);
+		$pack->method("getPackId")->willReturn(self::CONFIGURED_PACK_ID);
+		$pack->method("getPackVersion")->willReturn("2.3.4");
+		$pack->method("getPackSize")->willReturn(1024);
+		$url = "https://cdn.example.com/pack.zip";
+		(new ResourcePacksPacketHandler($session, [$pack], [], false, false, false, static function() : void{}, [self::CONFIGURED_PACK_ID => $url]))->setUp();
+
+		self::assertCount(1, $sent);
+		$writer = new \pmmp\encoding\ByteBufferWriter();
+		$sent[0]->encode($writer, $protocolId);
+		$decoded = new ResourcePacksInfoPacket();
+		$decoded->decode(new \pmmp\encoding\ByteBufferReader($writer->getData()), $protocolId);
+		self::assertCount(1, $decoded->resourcePackEntries);
+		self::assertSame(self::CONFIGURED_PACK_ID, $decoded->resourcePackEntries[0]->getPackId()->toString());
+		self::assertSame($protocolId >= ProtocolInfo::PROTOCOL_1_21_40 ? $url : "", $decoded->resourcePackEntries[0]->getCdnUrl());
+		self::assertSame(
+			$protocolId >= ProtocolInfo::PROTOCOL_1_20_30 && $protocolId < ProtocolInfo::PROTOCOL_1_21_40 ? [self::CONFIGURED_PACK_ID . "_2.3.4" => $url] : [],
+			$decoded->cdnUrls
+		);
+	}
+
 	public function testDisabledModeStillOffersConfiguredPackForDownload() : void{
 		$sent = [];
 		$handler = $this->makeHandler(ProtocolInfo::PROTOCOL_1_21_130, false, $sent);

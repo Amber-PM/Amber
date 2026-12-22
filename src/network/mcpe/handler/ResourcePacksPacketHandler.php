@@ -110,10 +110,12 @@ class ResourcePacksPacketHandler extends PacketHandler{
 	/**
 	 * @param ResourcePack[] $resourcePackStack
 	 * @param string[]       $encryptionKeys
+	 * @param string[]       $cdnUrls
 	 *
 	 * @phpstan-param list<ResourcePack>    $resourcePackStack
 	 * @phpstan-param array<string, string> $encryptionKeys
 	 * @phpstan-param \Closure() : void     $completionCallback
+	 * @phpstan-param array<string, string> $cdnUrls
 	 */
 	public function __construct(
 		protected NetworkSession $session,
@@ -122,11 +124,12 @@ class ResourcePacksPacketHandler extends PacketHandler{
 		private bool $mustAccept,
 		private bool $forceDisableVibrantVisuals,
 		private bool $educationContentEnabled,
-		private \Closure $completionCallback
+		private \Closure $completionCallback,
+		private array $cdnUrls = []
 	){
 		$this->localCompletion = $session->usesLocalResourcePackSendCompletion();
 		$now = hrtime(true) / 1_000_000_000;
-		$this->localDeadline = $now + self::LOCAL_IDLE_TIMEOUT;
+		$this->localDeadline = $now + (count($cdnUrls) > 0 ? self::LOCAL_ABSOLUTE_TIMEOUT : self::LOCAL_IDLE_TIMEOUT);
 		$this->localAbsoluteDeadline = $now + self::LOCAL_ABSOLUTE_TIMEOUT;
 		$this->requestQueue = new \SplQueue();
 		foreach($resourcePackStack as $pack){
@@ -149,9 +152,16 @@ class ResourcePacksPacketHandler extends PacketHandler{
 				$this->encryptionKeys[$pack->getPackId()] ?? "",
 				"",
 				$pack->getPackId(),
-				false
+				false,
+				cdnUrl: $this->cdnUrls[$pack->getPackId()] ?? ""
 			);
 		}, $this->resourcePackStack);
+		$legacyCdnUrls = [];
+		foreach($this->resourcePackStack as $pack){
+			if(isset($this->cdnUrls[$pack->getPackId()])){
+				$legacyCdnUrls[$pack->getPackId() . "_" . $pack->getPackVersion()] = $this->cdnUrls[$pack->getPackId()];
+			}
+		}
 		//TODO: support forcing server packs
 		$this->session->sendDataPacket(ResourcePacksInfoPacket::create(
 			resourcePackEntries: $resourcePackEntries,
@@ -160,7 +170,7 @@ class ResourcePacksPacketHandler extends PacketHandler{
 			hasAddons: false,
 			hasScripts: false,
 			forceServerPacks: false,
-			cdnUrls: [],
+			cdnUrls: $legacyCdnUrls,
 			worldTemplateId: Uuid::fromString(Uuid::NIL),
 			worldTemplateVersion: "",
 			forceDisableVibrantVisuals: $this->forceDisableVibrantVisuals,

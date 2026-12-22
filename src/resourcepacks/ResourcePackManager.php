@@ -32,6 +32,7 @@ use function array_keys;
 use function copy;
 use function count;
 use function file_exists;
+use function filter_var;
 use function gettype;
 use function is_array;
 use function is_dir;
@@ -39,10 +40,12 @@ use function is_float;
 use function is_int;
 use function is_string;
 use function mkdir;
+use function preg_match;
 use function rtrim;
 use function strlen;
 use function strtolower;
 use const DIRECTORY_SEPARATOR;
+use const FILTER_VALIDATE_URL;
 
 class ResourcePackManager{
 	private string $path;
@@ -65,6 +68,12 @@ class ResourcePackManager{
 	 * @phpstan-var array<string, string>
 	 */
 	private array $encryptionKeys = [];
+
+	/**
+	 * @var string[]
+	 * @phpstan-var array<string, string>
+	 */
+	private array $cdnUrls = [];
 
 	/**
 	 * @param string $path Path to resource-packs directory.
@@ -93,6 +102,11 @@ class ResourcePackManager{
 		$resourceStack = $resourcePacksConfig->get("resource_stack", []);
 		if(!is_array($resourceStack)){
 			throw new \InvalidArgumentException("\"resource_stack\" key should contain a list of pack names");
+		}
+
+		$cdnUrls = $resourcePacksConfig->get("cdn_urls", []);
+		if(!is_array($cdnUrls)){
+			throw new \InvalidArgumentException("\"cdn_urls\" key should contain a map of pack names to URLs");
 		}
 
 		foreach(Utils::promoteKeys($resourceStack) as $pos => $pack){
@@ -126,6 +140,15 @@ class ResourcePackManager{
 					}
 					$this->encryptionKeys[$index] = $key;
 				}
+
+				if(isset($cdnUrls[$pack])){
+					$cdnUrl = $cdnUrls[$pack];
+					if(is_string($cdnUrl) && self::isValidCdnUrl($cdnUrl)){
+						$this->cdnUrls[$index] = $cdnUrl;
+					}else{
+						$logger->error("Invalid CDN URL for resource pack \"$pack\", it will be downloaded from this server");
+					}
+				}
 			}catch(ResourcePackException $e){
 				$logger->critical("Could not load resource pack \"$pack\": " . $e->getMessage());
 			}
@@ -151,6 +174,10 @@ class ResourcePackManager{
 		}
 
 		throw new ResourcePackException("Format not recognized");
+	}
+
+	private static function isValidCdnUrl(string $url) : bool{
+		return preg_match('#^https?://#i', $url) === 1 && filter_var($url, FILTER_VALIDATE_URL) !== false;
 	}
 
 	/**
@@ -249,6 +276,29 @@ class ResourcePackManager{
 			$this->encryptionKeys[$id] = $key;
 		}else{
 			throw new \InvalidArgumentException("Unknown pack ID $id");
+		}
+	}
+
+	/**
+	 * Returns the URL which clients can download the pack from, or null if it's only available from this server.
+	 */
+	public function getPackCdnUrl(string $id) : ?string{
+		return $this->cdnUrls[strtolower($id)] ?? null;
+	}
+
+	/**
+	 * Sets the HTTP(S) URL which clients can download the pack from. The file must be the same as the one on this server.
+	 */
+	public function setPackCdnUrl(string $id, ?string $url) : void{
+		$id = strtolower($id);
+		if($url === null){
+			unset($this->cdnUrls[$id]);
+		}elseif(!isset($this->uuidList[$id])){
+			throw new \InvalidArgumentException("Unknown pack ID $id");
+		}elseif(!self::isValidCdnUrl($url)){
+			throw new \InvalidArgumentException("CDN URL must be a valid HTTP or HTTPS URL");
+		}else{
+			$this->cdnUrls[$id] = $url;
 		}
 	}
 }

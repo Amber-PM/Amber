@@ -1230,9 +1230,16 @@ class NetworkSession{
 			$this->server->getConfigGroup()->getPropertyBool("settings.default-disable-vibrant-visuals", true)
 		);
 		$event->call();
+		$cdnUrls = [];
+		foreach($event->getResourcePacks() as $resourcePack){
+			$cdnUrl = $packManager->getPackCdnUrl($resourcePack->getPackId());
+			if($cdnUrl !== null){
+				$cdnUrls[$resourcePack->getPackId()] = $cdnUrl;
+			}
+		}
 		$this->setHandler(new ResourcePacksPacketHandler($this, $event->getResourcePacks(), $event->getEncryptionKeys(), $event->mustAccept(), $event->isVibrantVisualsDisabled(), $this->server->isEducationContentEnabled(), function() : void{
 			$this->createPlayer();
-		}));
+		}, $cdnUrls));
 	}
 
 	private function beginSpawnSequence() : void{
