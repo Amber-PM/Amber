@@ -36,6 +36,8 @@ use amber\nethernet\SignalingPeerAddress;
 use amber\nethernet\SignalingPeerConnection;
 use amber\nethernet\Transport;
 use amber\nethernet\TransportListener;
+use pocketmine\lang\KnownTranslationFactory;
+use pocketmine\lang\Translatable;
 use pocketmine\network\AdvancedNetworkInterface;
 use pocketmine\network\mcpe\convert\TypeConverter;
 use pocketmine\network\mcpe\EntityEventBroadcaster;
@@ -48,6 +50,7 @@ use pocketmine\network\NetworkInterfaceStartException;
 use pocketmine\network\PacketHandlingException;
 use pocketmine\player\GameMode;
 use pocketmine\Server;
+use pocketmine\utils\Utils;
 
 final class NetherNetInterface implements AdvancedNetworkInterface, TransportListener{
 	private const DRAIN_TIMEOUT = 2.0;
@@ -310,13 +313,23 @@ final class NetherNetInterface implements AdvancedNetworkInterface, TransportLis
 		// both channels carry game batches since clients may send movement unreliably
 		try{
 			$session->handleEncoded($payload); // no raknet fe prefix and no extra fragment header
-		}catch(PacketHandlingException){
+		}catch(PacketHandlingException $e){
 			// only the sender goes since players behind cgnat share an ip
 			$this->blocked[$entry['address']->ip] = max($this->blocked[$entry['address']->ip] ?? 0, hrtime(true) / 1_000_000_000 + 5);
-			$this->release($connection->getId(), 'Invalid NetherNet game payload');
+			$session->getLogger()->debug(implode("\n", Utils::printableExceptionInfo($e)));
+			$this->disconnectWithError($connection, $session, 'Bad packet: ' . $e->getMessage(), KnownTranslationFactory::pocketmine_disconnect_error_badPacket());
 		}catch(\Throwable $e){
-			$this->release($connection->getId(), 'NetherNet game payload handler failed');
-			$this->logger->error('NetherNet game payload handler failed (' . get_class($e) . ')');
+			$session->getLogger()->error('NetherNet game payload handler failed (' . get_class($e) . ')');
+			$session->getLogger()->logException($e);
+			$this->disconnectWithError($connection, $session, KnownTranslationFactory::pocketmine_disconnect_error_internal(), KnownTranslationFactory::pocketmine_disconnect_error_internal());
+		}
+	}
+
+	private function disconnectWithError(Connection $connection, NetworkSession $session, Translatable|string $reason, Translatable $screenMessage) : void{
+		try{
+			$session->disconnectWithError($reason, $screenMessage);
+		}finally{
+			$this->release($connection->getId(), $reason);
 		}
 	}
 
@@ -324,7 +337,14 @@ final class NetherNetInterface implements AdvancedNetworkInterface, TransportLis
 		// ids stay unique because this transport never restarts
 		$joined = isset($this->clients[$id]);
 		unset($this->draining[$id]);
-		$this->release($id, 'NetherNet transport closed'); // do not log arbitrary peer/native reason text
+		// only the fixed native state names are logged, never free peer text
+		$state = $code === 'backend_failed' && preg_match('/^Native peer state ([A-Z]+)$/D', $reason, $match) === 1 ? $match[1] : null;
+		$knownReason = match(true){
+			$code === 'closed', $state === 'DISCONNECTED', $state === 'CLOSED' => KnownTranslationFactory::pocketmine_disconnect_clientDisconnect(),
+			$state === 'FAILED' => KnownTranslationFactory::pocketmine_disconnect_error_timeout(),
+			default => null
+		};
+		$this->release($id, $knownReason ?? 'NetherNet transport closed (' . $code . ')');
 		// codes come from the library so they are safe to log
 		$this->closeCodes[$code] = ($this->closeCodes[$code] ?? 0) + 1;
 		if(!$joined && $code === 'signaling_timeout' && $this->config->getStunServer() !== null){
@@ -333,13 +353,10 @@ final class NetherNetInterface implements AdvancedNetworkInterface, TransportLis
 			$this->warnLimited('connect', 'NetherNet player could not reach the ICE UDP port (connect_timeout), check that it is open and set advertised-address when the server is behind NAT');
 		}elseif(!$joined && str_starts_with($code, 'identity_')){
 			$this->warnLimited('identity', 'NetherNet player failed authentication (' . $code . ')');
-		}elseif($joined && $code !== 'local_close'){
-			// says why a player dropped, the session line only says closed
-			// only the fixed native state names are logged, never free peer text
-			$state = $code === 'backend_failed' && preg_match('/^Native peer state ([A-Z]+)$/D', $reason, $match) === 1 ? ', native state ' . $match[1] : '';
-			$this->logger->info('NetherNet connection ' . $id . ' closed by the transport (' . $code . $state . ')');
+		}elseif($joined && $code !== 'local_close' && $knownReason === null){
+			$this->logger->info('NetherNet connection ' . $id . ' closed by the transport (' . $code . ($state !== null ? ', native state ' . $state : '') . ')');
 		}else{
-			$this->logger->debug('NetherNet connection ' . $id . ' closed (' . $code . ')');
+			$this->logger->debug('NetherNet connection ' . $id . ' closed (' . $code . ($state !== null ? ', native state ' . $state : '') . ')');
 		}
 	}
 
@@ -373,7 +390,7 @@ final class NetherNetInterface implements AdvancedNetworkInterface, TransportLis
 		$this->logger->warning($message);
 	}
 
-	private function release(int $id, string $reason) : void{
+	private function release(int $id, Translatable|string $reason) : void{
 		$entry = $this->clients[$id] ?? null;
 		if($entry === null){ return; }
 		unset($this->clients[$id], $this->lastBytes[$id]); // detach before close can reenter
@@ -381,7 +398,7 @@ final class NetherNetInterface implements AdvancedNetworkInterface, TransportLis
 		if(--$this->connectionsByIp[$ip] === 0){ unset($this->connectionsByIp[$ip]); }
 		try{ $entry['session']?->onClientDisconnect($reason); }finally{
 			if($entry['session'] !== null){ $this->network->getSessionManager()->remove($entry['session']); }
-			$entry['sender']->close($reason);
+			$entry['sender']->close($reason instanceof Translatable ? $reason->getText() : $reason);
 		}
 	}
 

@@ -15,6 +15,7 @@ use amber\nethernet\SignalingPeerAddress;
 use amber\nethernet\SignalingPeerConnection;
 use PHPUnit\Framework\TestCase;
 use pocketmine\lang\Language;
+use pocketmine\lang\Translatable;
 use pocketmine\network\mcpe\compression\ZlibCompressor;
 use pocketmine\network\mcpe\convert\TypeConverter;
 use pocketmine\network\mcpe\EntityEventBroadcaster;
@@ -289,7 +290,13 @@ final class NetherNetInterfaceTest extends TestCase{
 		$good = $this->connection(2);
 		$interface->onOpen($bad);
 		$interface->onOpen($good);
+		$this->prepareForDisconnectPacket($this->created[0]);
 		$interface->onPayload($bad, 'bad', Channel::RELIABLE);
+		self::assertFalse($this->created[0]->isConnected());
+		self::assertCount(1, $bad->sent);
+		$interface->tick();
+		$this->expireSettleTime($interface, 1);
+		$interface->tick();
 		self::assertSame(1, $bad->closes);
 		self::assertSame(0, $good->closes);
 		self::assertTrue($this->created[1]->isConnected());
@@ -466,6 +473,51 @@ final class NetherNetInterfaceTest extends TestCase{
 		self::assertSame(1, $peer->closes);
 		$interface->tick();
 		self::assertSame(1, $peer->closes);
+	}
+
+	public function testPayloadHandlerFailureNotifiesThePlayerAndLogsTheException() : void{
+		$failure = new \RuntimeException('handler bug');
+		$interface = $this->make(function(Connection $connection, NetherNetPacketSender $sender, SignalingPeerAddress $address) use ($failure) : NetworkSession{
+			$session = $this->makeSession($connection, $sender, $address, true);
+			self::assertInstanceOf(\PHPUnit\Framework\MockObject\MockObject::class, $session);
+			$session->method('handleEncoded')->willThrowException($failure);
+			$this->created[] = $session;
+			return $session;
+		});
+		self::assertInstanceOf(\PHPUnit\Framework\MockObject\MockObject::class, $this->logger);
+		$this->logger->expects(self::once())->method('logException')->with($failure);
+		$peer = $this->connection(1);
+		$interface->onOpen($peer);
+		$this->prepareForDisconnectPacket($this->created[0]);
+		$interface->onPayload($peer, 'payload', Channel::RELIABLE);
+		self::assertFalse($this->created[0]->isConnected());
+		self::assertCount(1, $peer->sent);
+		self::assertSame(0, $this->network->getConnectionCount());
+	}
+
+	/** @return iterable<string, array{string, string, string}> */
+	public static function closeReasons() : iterable{
+		yield 'client quit' => ['backend_failed', 'Native peer state DISCONNECTED', 'pocketmine.disconnect.clientDisconnect'];
+		yield 'client closed' => ['backend_failed', 'Native peer state CLOSED', 'pocketmine.disconnect.clientDisconnect'];
+		yield 'channel closed' => ['closed', 'Required data channel closed', 'pocketmine.disconnect.clientDisconnect'];
+		yield 'connection lost' => ['backend_failed', 'Native peer state FAILED', 'pocketmine.disconnect.error.timeout'];
+		yield 'other' => ['framing_invalid', 'untrusted text', 'NetherNet transport closed (framing_invalid)'];
+	}
+
+	/** @dataProvider closeReasons */
+	public function testTransportCloseGivesTheSessionItsRealReason(string $code, string $reason, string $expected) : void{
+		$actual = [];
+		$interface = $this->make(function(Connection $connection, NetherNetPacketSender $sender, SignalingPeerAddress $address) use (&$actual) : NetworkSession{
+			$session = $this->getMockBuilder(NetworkSession::class)->disableOriginalConstructor()->onlyMethods(['onClientDisconnect', 'isConnected'])->getMock();
+			$session->method('isConnected')->willReturn(true);
+			$session->method('onClientDisconnect')->willReturnCallback(static function(Translatable|string $reason) use (&$actual) : void{
+				$actual[] = $reason instanceof Translatable ? $reason->getText() : $reason;
+			});
+			return $session;
+		});
+		$interface->onOpen($this->connection(1));
+		$interface->onClose(1, $code, $reason);
+		self::assertSame([$expected], $actual);
 	}
 
 	public function testUnresponsivePeerIsClosedAfterTheDrainTimeout() : void{
