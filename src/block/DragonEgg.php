@@ -32,7 +32,6 @@ use pocketmine\math\Vector3;
 use pocketmine\player\GameMode;
 use pocketmine\player\Player;
 use pocketmine\world\particle\DragonEggTeleportParticle;
-use pocketmine\world\World;
 use function max;
 use function min;
 use function mt_rand;
@@ -60,11 +59,13 @@ class DragonEgg extends Transparent implements Fallable{
 	public function teleport() : void{
 		$world = $this->position->getWorld();
 		for($tries = 0; $tries < 16; ++$tries){
-			$block = $world->getBlockAt(
-				$this->position->x + mt_rand(-16, 16),
-				max(World::Y_MIN, min(World::Y_MAX - 1, $this->position->y + mt_rand(-8, 8))),
-				$this->position->z + mt_rand(-16, 16)
-			);
+			$x = $this->position->x + mt_rand(-16, 16);
+			$y = max($world->getMinY(), min($world->getMaxY() - 1, $this->position->y + mt_rand(-8, 8)));
+			$z = $this->position->z + mt_rand(-16, 16);
+			if(!$world->isInLoadedTerrain(new Vector3($x, $y, $z))){
+				continue;
+			}
+			$block = $world->getBlockAt($x, $y, $z);
 			if($block instanceof Air){
 				$ev = new BlockTeleportEvent($this, $block->position);
 				$ev->call();
