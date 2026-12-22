@@ -366,4 +366,18 @@ final class WorldStorageTest extends TestCase{
 		}
 		self::assertGreaterThan(20, $eggs);
 	}
+
+	public function testTntExplosionLimit() : void{
+		$limit = new \ReflectionProperty(World::class, "maxTntExplosionsPerTick");
+		self::assertTrue($this->world->reserveTntExplosion());
+		$limit->setValue($this->world, 3);
+		(new \ReflectionProperty(World::class, "tntExplosionsThisTick"))->setValue($this->world, 0);
+		$allowed = 0;
+		for($i = 0; $i < 10; ++$i){
+			$allowed += $this->world->reserveTntExplosion() ? 1 : 0;
+		}
+		self::assertSame(3, $allowed);
+		$this->world->doTick(1);
+		self::assertTrue($this->world->reserveTntExplosion());
+	}
 }

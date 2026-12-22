@@ -135,5 +135,7 @@ final class YmlServerProperties{
 	public const TICKS_PER_AUTOSAVE = 'ticks-per.autosave';
 	public const TIMINGS = 'timings';
 	public const TIMINGS_HOST = 'timings.host';
+	public const TNT = 'tnt';
+	public const TNT_MAX_EXPLOSIONS_PER_TICK = 'tnt.max-explosions-per-tick';
 	public const WORLDS = 'worlds';
 }

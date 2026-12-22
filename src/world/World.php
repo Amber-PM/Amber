@@ -424,6 +424,8 @@ class World implements ChunkManager{
 	private int $sleepTicks = 0;
 
 	private int $chunkTickRadius;
+	private int $maxTntExplosionsPerTick = 0;
+	private int $tntExplosionsThisTick = 0;
 	private int $tickedBlocksPerSubchunkPerTick = self::DEFAULT_TICKED_BLOCKS_PER_SUBCHUNK_PER_TICK;
 	/**
 	 * @var true[]
@@ -619,6 +621,7 @@ class World implements ChunkManager{
 
 		$this->time = $this->provider->getWorldData()->getTime();
 
+		$this->maxTntExplosionsPerTick = $cfg->getPropertyInt(YmlServerProperties::TNT_MAX_EXPLOSIONS_PER_TICK, 0);
 		$this->chunkTickRadius = min($this->server->getViewDistance(), max(0, $cfg->getPropertyInt(YmlServerProperties::CHUNK_TICKING_TICK_RADIUS, 4)));
 		if($cfg->getPropertyInt("chunk-ticking.per-tick", 40) <= 0){
 			//TODO: this needs l10n
@@ -1170,6 +1173,19 @@ class World implements ChunkManager{
 		}
 	}
 
+	/**
+	 * Counts a TNT explosion towards the limit of this tick. Returns false if it must wait for the next tick.
+	 *
+	 * @internal
+	 */
+	public function reserveTntExplosion() : bool{
+		if($this->maxTntExplosionsPerTick > 0 && $this->tntExplosionsThisTick >= $this->maxTntExplosionsPerTick){
+			return false;
+		}
+		$this->tntExplosionsThisTick++;
+		return true;
+	}
+
 	public function getRedstoneEngine() : ?RedstoneEngine{
 		return $this->redstone;
 	}
@@ -1179,6 +1195,7 @@ class World implements ChunkManager{
 	}
 
 	protected function actuallyDoTick(int $currentTick) : void{
+		$this->tntExplosionsThisTick = 0;
 		if(!$this->stopTime){
 			//this simulates an overflow, as would happen in any language which doesn't do stupid things to var types
 			if($this->time === PHP_INT_MAX){

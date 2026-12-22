@@ -197,6 +197,11 @@ redstone:
   #Redstone positions evaluated per tick in each world. Busy circuits past this slow down instead of lagging the server.
   max-updates-per-tick: 2000
 
+tnt:
+  #Max. amount of primed TNT which can explode per tick in each world. The rest waits for the next ticks, so big chain
+  #reactions take longer instead of freezing the server. This can change the timing of TNT cannons. 0 means unlimited.
+  max-explosions-per-tick: 0
+
 chunk-generation:
   #Max. amount of chunks in the waiting queue to be populated
   population-queue-size: 32

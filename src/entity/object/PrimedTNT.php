@@ -108,8 +108,11 @@ class PrimedTNT extends Entity implements Explosive{
 			$this->networkPropertiesDirty = true;
 
 			if($this->fuse <= 0){
-				$this->flagForDespawn();
-				$this->explode();
+				$this->fuse = 0;
+				if($this->getWorld()->reserveTntExplosion()){
+					$this->flagForDespawn();
+					$this->explode();
+				}
 			}
 		}
 
