@@ -14,6 +14,7 @@ use amber\nethernet\SendResult;
 use amber\nethernet\SignalingPeerAddress;
 use amber\nethernet\SignalingPeerConnection;
 use PHPUnit\Framework\TestCase;
+use pocketmine\command\defaults\NetherNetCommand;
 use pocketmine\lang\Language;
 use pocketmine\lang\Translatable;
 use pocketmine\network\mcpe\compression\ZlibCompressor;

@@ -20,12 +20,18 @@
  */
 declare(strict_types=1);
 
-namespace pocketmine\network\mcpe\nethernet;
+namespace pocketmine\command\defaults;
 
 use pocketmine\command\CommandSender;
 use pocketmine\command\OverloadedCommand;
+use pocketmine\network\mcpe\nethernet\NetherNetInterface;
 use pocketmine\permission\DefaultPermissionNames;
 use pocketmine\utils\TextFormat;
+use function array_slice;
+use function arsort;
+use function count;
+use function implode;
+use function round;
 
 final class NetherNetCommand extends OverloadedCommand{
 	public function __construct(private readonly NetherNetInterface $interface){

@@ -24,6 +24,7 @@ namespace pocketmine\network\mcpe\nethernet;
 
 use amber\nethernet\SignalingPeerConnection;
 use amber\nethernet\Transport;
+use pocketmine\command\defaults\NetherNetCommand;
 use pocketmine\network\mcpe\convert\TypeConverter;
 use pocketmine\network\mcpe\EntityEventBroadcaster;
 use pocketmine\network\mcpe\PacketBroadcaster;
