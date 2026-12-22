@@ -165,6 +165,20 @@ final class PlayerSelectorTest extends TestCase{
 		self::assertFalse(PlayerSelector::resolve('@a[name=""]', $sender, true)->isOk());
 	}
 
+	public function testDistanceFiltersIgnoreOtherWorlds() : void{
+		$self = $this->player("Me", 0);
+		$near = $this->player("Near", 10);
+		$home = $this->world;
+		$this->world = $this->createStub(World::class);
+		$this->world->method("isLoaded")->willReturn(true);
+		$other = $this->player("Other", 10);
+		$this->world = $home;
+		$sender = $this->sender([$self, $near, $other], $self);
+
+		self::assertSame([$near], PlayerSelector::resolve("@a[rm=5]", $sender, true)->getValue()->getPlayers());
+		self::assertSame([$self, $near], PlayerSelector::resolve("@a[r=50]", $sender, true)->getValue()->getPlayers());
+	}
+
 	public function testRelativeCoordinatesFollowEachSelectedPlayer() : void{
 		$a = $this->player("A", 10);
 		$b = $this->player("B", 20);

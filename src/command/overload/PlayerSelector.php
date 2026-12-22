@@ -30,6 +30,7 @@ use pocketmine\player\Player;
 use function array_slice;
 use function count;
 use function explode;
+use function is_infinite;
 use function is_numeric;
 use function is_string;
 use function preg_match;
@@ -183,6 +184,9 @@ final class PlayerSelector{
 		}
 		if(isset($filters["r"]) || isset($filters["rm"])){
 			$distance = self::distance($origin, $player);
+			if(is_infinite($distance)){
+				return false;
+			}
 			if(isset($filters["r"]) && $distance > $filters["r"]){
 				return false;
 			}
