@@ -33,9 +33,17 @@ use pocketmine\utils\Internet;
 use pocketmine\utils\InternetException;
 use pocketmine\utils\InternetRequestResult;
 use function gettype;
+use function ini_get;
 use function is_array;
+use function is_file;
 use function is_object;
+use function is_string;
 use function json_decode;
+use function openssl_get_cert_locations;
+use const CURLOPT_CAINFO;
+use const CURLOPT_SSL_OPTIONS;
+use const CURLOPT_SSL_VERIFYPEER;
+use const CURLSSLOPT_NATIVE_CA;
 use const JSON_THROW_ON_ERROR;
 
 class FetchAuthKeysTask extends AsyncTask{
@@ -95,11 +103,36 @@ class FetchAuthKeysTask extends AsyncTask{
 	}
 
 	/**
+	 * Anyone able to replace these keys could log in as any player, so the certificate must be verified. Not every PHP
+	 * build knows where the certificate authorities of the system are.
+	 *
+	 * @return mixed[]
+	 * @phpstan-return array<int, mixed>
+	 */
+	private static function getTlsOptions() : array{
+		$options = [CURLOPT_SSL_VERIFYPEER => true];
+		foreach([
+			ini_get("curl.cainfo"),
+			ini_get("openssl.cafile"),
+			openssl_get_cert_locations()["default_cert_file"] ?? "",
+			"/etc/ssl/certs/ca-certificates.crt",
+			"/etc/pki/tls/certs/ca-bundle.crt",
+			"/etc/ssl/ca-bundle.pem",
+			"/etc/ssl/cert.pem"
+		] as $path){
+			if(is_string($path) && $path !== "" && is_file($path)){
+				return $options + [CURLOPT_CAINFO => $path];
+			}
+		}
+		return $options + [CURLOPT_SSL_OPTIONS => CURLSSLOPT_NATIVE_CA];
+	}
+
+	/**
 	 * @throws \RuntimeException
 	 */
 	private static function fetchURL(string $url, int $expectedCode) : InternetRequestResult{
 		try{
-			$result = Internet::simpleCurl($url);
+			$result = Internet::simpleCurl($url, extraOpts: self::getTlsOptions());
 			if($result->getCode() !== $expectedCode){
 				throw new \RuntimeException("Unexpected HTTP response code accessing \"$url\": " . $result->getCode());
 			}
