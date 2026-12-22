@@ -11,6 +11,7 @@ use ReflectionFunction;
 use ReflectionNamedType;
 use ReflectionParameter;
 use RuntimeException;
+use function array_map;
 use function array_slice;
 use function call_user_func_array;
 use function count;
@@ -197,12 +198,17 @@ final class CommandOverload{
 			}
 
 			$succeeded = true;
-			foreach($values[$i]->getPlayers() as $player){
+			$selection = $values[$i];
+			foreach($selection->getPlayers() as $player){
 				if(!$player->isConnected()){
 					continue;
 				}
-				$values[$i] = $player;
-				$succeeded = ($this->invoke($sender, $values, $i + 1) ?? true) !== false && $succeeded;
+				$resolved = array_map(
+					fn(mixed $value) => $value instanceof PlayerPositions && $value->isFor($selection) ? $value->get($player) : $value,
+					$values
+				);
+				$resolved[$i] = $player;
+				$succeeded = ($this->invoke($sender, $resolved, $i + 1) ?? true) !== false && $succeeded;
 			}
 
 			return $succeeded;

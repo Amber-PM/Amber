@@ -28,6 +28,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use pocketmine\command\CommandSender;
 use pocketmine\entity\Entity;
+use pocketmine\math\Vector3;
 use pocketmine\player\GameMode;
 use pocketmine\player\Player;
 use pocketmine\Server;
@@ -150,6 +151,33 @@ final class PlayerSelectorTest extends TestCase{
 		$sender = $this->sender([$this->player("A", 0)]);
 
 		self::assertFalse(PlayerSelector::resolve($selector, $sender, true)->isOk());
+	}
+
+	public function testRelativeCoordinatesFollowEachSelectedPlayer() : void{
+		$a = $this->player("A", 10);
+		$b = $this->player("B", 20);
+		$sender = $this->sender([$a, $b]);
+		$calls = [];
+		$overload = new CommandOverload(
+			function(CommandSender $sender, Player $subject, Vector3 $position) use (&$calls) : void{
+				$calls[] = [$subject->getName(), $position->x, $position->y, $position->z];
+			},
+			explicitParsers: ["subject" => new PlayerArgumentParser(true), "position" => new Vector3ArgumentParser(baseParamIndex: 0)]
+		);
+
+		$attempt = $overload->tryParse($sender, ["@a", "~1", "~5", "7"]);
+		self::assertTrue($attempt->isOk());
+		$overload->call($sender, $attempt->getValues());
+		self::assertSame([["A", 11.0, 5.0, 7.0], ["B", 21.0, 5.0, 7.0]], $calls);
+
+		$calls = [];
+		$attempt = $overload->tryParse($sender, ["@a", "1", "2", "3"]);
+		self::assertTrue($attempt->isOk());
+		$overload->call($sender, $attempt->getValues());
+		self::assertSame([["A", 1.0, 2.0, 3.0], ["B", 1.0, 2.0, 3.0]], $calls);
+
+		self::assertFalse($overload->tryParse($sender, ["@a", "~29999985", "~", "~"])->isOk());
+		self::assertFalse($overload->tryParse($sender, ["@a", "~x", "~", "~"])->isOk());
 	}
 
 	public function testOnlySelectorSyntaxIsRecognised() : void{

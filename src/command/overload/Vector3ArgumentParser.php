@@ -7,7 +7,9 @@ namespace pocketmine\command\overload;
 use pocketmine\command\CommandSender;
 use pocketmine\math\Vector3;
 use pocketmine\player\Player;
+use function array_any;
 use function is_numeric;
+use function spl_object_id;
 use function str_starts_with;
 use function substr;
 
@@ -32,7 +34,26 @@ final class Vector3ArgumentParser implements ArgumentParser{
 	}
 
 	public function parse(array $tokens, CommandSender $sender, array $previousValues) : ParseResult{
-		$base = $this->resolveBase($sender, $previousValues);
+		$subject = $this->baseParamIndex !== null ? $previousValues[$this->baseParamIndex] ?? null : null;
+		if($subject instanceof PlayerSelection && array_any($tokens, fn(string $token) => str_starts_with($token, "~"))){
+			$positions = [];
+			foreach($subject->getPlayers() as $player){
+				$result = $this->parseFrom($tokens, $player->getPosition()->asVector3());
+				if(!$result->isOk()){
+					return $result;
+				}
+				$positions[spl_object_id($player)] = $result->getValue();
+			}
+			return ParseResult::ok(new PlayerPositions($subject, $positions));
+		}
+
+		return $this->parseFrom($tokens, $this->resolveBase($sender, $previousValues));
+	}
+
+	/**
+	 * @param string[] $tokens
+	 */
+	private function parseFrom(array $tokens, ?Vector3 $base) : ParseResult{
 		$axes = [];
 
 		foreach($tokens as $i => $token){
