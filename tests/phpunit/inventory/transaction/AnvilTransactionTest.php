@@ -30,6 +30,7 @@ use pocketmine\entity\Entity;
 use pocketmine\entity\ExperienceManager;
 use pocketmine\inventory\SimpleInventory;
 use pocketmine\inventory\transaction\action\SlotChangeAction;
+use pocketmine\item\enchantment\Enchantment;
 use pocketmine\item\enchantment\EnchantmentInstance;
 use pocketmine\item\enchantment\VanillaEnchantments;
 use pocketmine\item\Item;
@@ -188,6 +189,47 @@ final class AnvilTransactionTest extends TestCase{
 		$tx->validate();
 		self::assertTrue($result->hasEnchantment(VanillaEnchantments::SHARPNESS()));
 		self::assertSame(5, $result->getEnchantmentLevel(VanillaEnchantments::SHARPNESS()));
+	}
+
+	public function testLowerLevelDoesNotReplaceHigherLevel() : void{
+		$sword = VanillaItems::DIAMOND_SWORD()->addEnchantment(new EnchantmentInstance(VanillaEnchantments::SHARPNESS(), 5));
+		$book = VanillaItems::ENCHANTED_BOOK()
+			->addEnchantment(new EnchantmentInstance(VanillaEnchantments::SHARPNESS(), 3))
+			->addEnchantment(new EnchantmentInstance(VanillaEnchantments::UNBREAKING(), 2));
+
+		$result = (new AnvilTransaction($this->createMockPlayer(), VanillaBlocks::ANVIL(), $sword, $book, null))->getResult();
+		self::assertSame(5, $result->getEnchantmentLevel(VanillaEnchantments::SHARPNESS()));
+		self::assertSame(2, $result->getEnchantmentLevel(VanillaEnchantments::UNBREAKING()));
+	}
+
+	public static function booksForNestedTags() : \Generator{
+		yield "armor" => [VanillaItems::DIAMOND_CHESTPLATE(), VanillaEnchantments::PROTECTION(), true];
+		yield "weapon" => [VanillaItems::DIAMOND_SWORD(), VanillaEnchantments::MENDING(), true];
+		yield "block tool" => [VanillaItems::DIAMOND_PICKAXE(), VanillaEnchantments::EFFICIENCY(), true];
+		yield "block tool as weapon" => [VanillaItems::DIAMOND_PICKAXE(), VanillaEnchantments::UNBREAKING(), true];
+		yield "wrong tool" => [VanillaItems::DIAMOND_SWORD(), VanillaEnchantments::EFFICIENCY(), false];
+		yield "wrong armor piece" => [VanillaItems::DIAMOND_HELMET(), VanillaEnchantments::FEATHER_FALLING(), false];
+	}
+
+	/**
+	 * @dataProvider booksForNestedTags
+	 */
+	public function testBooksApplyToNestedItemTags(Item $target, Enchantment $enchantment, bool $applies) : void{
+		$book = VanillaItems::ENCHANTED_BOOK()->addEnchantment(new EnchantmentInstance($enchantment));
+		$result = (new AnvilTransaction($this->createMockPlayer(), VanillaBlocks::ANVIL(), $target, $book, null))->getResult();
+		self::assertSame($applies, $result->hasEnchantment($enchantment));
+	}
+
+	public function testMergingWithLowerLevelRepairsAndKeepsLevel() : void{
+		$sword = VanillaItems::DIAMOND_SWORD()->setDamage(1000)->addEnchantment(new EnchantmentInstance(VanillaEnchantments::SHARPNESS(), 5));
+		$other = VanillaItems::DIAMOND_SWORD()->addEnchantment(new EnchantmentInstance(VanillaEnchantments::SHARPNESS(), 3));
+
+		$tx = new AnvilTransaction($this->createMockPlayer(), VanillaBlocks::ANVIL(), $sword, $other, null);
+		$result = $tx->getResult();
+		self::assertInstanceOf(\pocketmine\item\Durable::class, $result);
+		self::assertSame(0, $result->getDamage());
+		self::assertSame(5, $result->getEnchantmentLevel(VanillaEnchantments::SHARPNESS()));
+		self::assertCount(2, $tx->getConsumedItems());
 	}
 
 	public function testValidateLegitimateRepairConsumingTwoDiamondsPasses() : void{
