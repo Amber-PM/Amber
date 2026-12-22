@@ -165,12 +165,15 @@ class NetworkSession{
 	private const INCOMING_GAME_PACKETS_BUFFER_TICKS = 100;
 
 	private const INCOMING_PACKET_BATCH_HARD_LIMIT = 300;
+	private const MAX_HIT_FEEDBACK_FLUSHES_PER_TICK = 2;
 
 	/**
 	 * Clients only send this packet to edit signs, which are limited to 1000 bytes of text per side. Decoding NBT takes
 	 * over 100 times its size in memory, so this must be checked before decoding.
 	 */
 	private const MAX_BLOCK_ACTOR_DATA_PACKET_LENGTH = 16 * 1024;
+
+	private int $hitFeedbackFlushes = 0;
 
 	private PacketRateLimiter $packetBatchLimiter;
 	private PacketRateLimiter $gamePacketLimiter;
@@ -802,6 +805,32 @@ class NetworkSession{
 	 */
 	public function addToSendBuffer(string $buffer) : void{
 		$this->sendBuffer[] = $buffer;
+	}
+
+	/**
+	 * Sends the result of a hit right away instead of at the end of the tick, which could take up to 50 ms more.
+	 * This is limited so that being hit by many players doesn't cause lots of small batches.
+	 *
+	 * @internal
+	 */
+	public function flushHitFeedback() : void{
+		if($this->connected && $this->hitFeedbackFlushes < self::MAX_HIT_FEEDBACK_FLUSHES_PER_TICK){
+			$this->hitFeedbackFlushes++;
+			$this->syncPlayerAttributes();
+			$this->flushGamePacketQueue();
+		}
+	}
+
+	private function syncPlayerAttributes() : void{
+		if($this->player !== null){
+			$dirtyAttributes = $this->player->getAttributeMap()->needSend();
+			foreach($dirtyAttributes as $attribute){
+				//TODO: we might need to send these to other players in the future
+				//if that happens, this will need to become more complex than a flag on the attribute itself
+				$attribute->markSynchronized();
+			}
+			$this->entityEventBroadcaster->syncAttributes([$this], $this->player, $dirtyAttributes);
+		}
 	}
 
 	private function flushGamePacketQueue(bool $final = false) : void{
@@ -1693,6 +1722,7 @@ class NetworkSession{
 	}
 
 	public function tick() : void{
+		$this->hitFeedbackFlushes = 0;
 		$this->resourcePackSendCompletion?->checkTimeout(hrtime(true) / 1_000_000_000);
 		if($this->handler instanceof ResourcePacksPacketHandler){
 			$this->handler->checkLocalTimeout(hrtime(true) / 1_000_000_000);
@@ -1712,14 +1742,7 @@ class NetworkSession{
 
 		if($this->player !== null){
 			$this->player->doChunkRequests();
-
-			$dirtyAttributes = $this->player->getAttributeMap()->needSend();
-			$this->entityEventBroadcaster->syncAttributes([$this], $this->player, $dirtyAttributes);
-			foreach($dirtyAttributes as $attribute){
-				//TODO: we might need to send these to other players in the future
-				//if that happens, this will need to become more complex than a flag on the attribute itself
-				$attribute->markSynchronized();
-			}
+			$this->syncPlayerAttributes();
 		}
 		Timings::$playerNetworkSendInventorySync->startTiming();
 		try{
